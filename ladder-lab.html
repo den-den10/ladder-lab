@@ -1,0 +1,1402 @@
+<title>Ladder Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<script>/* set theme before paint to avoid a flash */try{var t=localStorage.getItem('ll_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
+/* Layout: HMI console. Left = process graphic + operator panel + I/O image. Right = task brief + ladder editor.
+   Palette follows ISA-101 "high performance HMI": quiet greys, colour only for live state (power, water, alarm). */
+:root{
+  --bg:#e4e7e7; --surface:#f2f3f2; --surface-2:#d7dbdb; --sunk:#cdd2d3;
+  --ink:#1b2225; --muted:#5a6569; --line:#b3babd; --wire:#3a454c;
+  --power:#16984a; --power-soft:rgba(22,152,74,.16); --water:#2c7cc0; --water-soft:rgba(44,124,192,.22);
+  --alarm:#d1302a; --warn:#c98a00; --accent:#0c5f78; --accent-soft:rgba(12,95,120,.12);
+  --plate:#c4c9ca;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#161b1e; --surface:#1f262a; --surface-2:#283035; --sunk:#12171a;
+  --ink:#e2e7e9; --muted:#93a0a6; --line:#38444a; --wire:#8b989f;
+  --power:#3fd27b; --power-soft:rgba(63,210,123,.16); --water:#4a9ae0; --water-soft:rgba(74,154,224,.25);
+  --alarm:#ff5b50; --warn:#f2bd45; --accent:#62b9d6; --accent-soft:rgba(98,185,214,.14);
+  --plate:#2c3439; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#161b1e; --surface:#1f262a; --surface-2:#283035; --sunk:#12171a;
+  --ink:#e2e7e9; --muted:#93a0a6; --line:#38444a; --wire:#8b989f;
+  --power:#3fd27b; --power-soft:rgba(63,210,123,.16); --water:#4a9ae0; --water-soft:rgba(74,154,224,.25);
+  --alarm:#ff5b50; --warn:#f2bd45; --accent:#62b9d6; --accent-soft:rgba(98,185,214,.14);
+  --plate:#2c3439; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 40px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--f-mono)}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:.01em}
+
+/* ---------- header ---------- */
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 24px;margin-bottom:12px}
+.brand h1{font-size:2rem;font-weight:700;line-height:1}
+.brand h1 span{color:var(--accent)}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:.9rem}
+.theme-tog{margin-left:auto;align-self:center;display:inline-flex;align-items:center;gap:7px;
+  background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 13px;
+  font-family:var(--f-display);font-size:.82rem;font-weight:600;letter-spacing:.03em;color:var(--muted)}
+.theme-tog:hover{border-color:var(--accent);color:var(--ink)}
+.theme-tog .ico{font-size:1rem;line-height:1}
+.tasks{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.tchip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:5px 9px;font-size:.82rem;line-height:1.1}
+.tchip .n{font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+.tchip.cur{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.tchip.done .n{color:var(--power)}
+.tchip.done .n::after{content:" ✓";font-weight:600}
+
+/* ---------- layout ---------- */
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media (min-width:1080px){.layout{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pane{background:var(--surface);border:1px solid var(--line);border-radius:6px;min-width:0}
+.pane-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.pane-h h2{font-size:1rem;text-transform:uppercase;letter-spacing:.08em;font-weight:600;color:var(--muted)}
+.pane-b{padding:12px}
+
+/* ---------- scene ---------- */
+#scene{display:block;width:100%;height:auto}
+#scene text{font-family:var(--f-mono);fill:var(--muted);font-size:9px}
+#scene .lbl{font-family:var(--f-display);font-size:12px;font-weight:600;fill:var(--ink);letter-spacing:.04em}
+#scene .big{font-family:var(--f-mono);font-size:15px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.pipe{fill:none;stroke:var(--sunk);stroke-width:7;stroke-linejoin:round}
+.pipe-in{fill:none;stroke:var(--surface-2);stroke-width:4;stroke-linejoin:round}
+.flow{fill:none;stroke:var(--water);stroke-width:3;stroke-dasharray:6 7;stroke-linejoin:round;opacity:0;transition:opacity .2s}
+.flow.on{opacity:1;animation:flow .6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-13}}
+.tank{fill:var(--surface-2);stroke:var(--wire);stroke-width:2}
+.water{fill:var(--water);opacity:.85}
+.mark{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.sw{fill:var(--surface);stroke:var(--wire);stroke-width:1.5}
+.sw.on{fill:var(--water)}
+.pump-body{fill:var(--surface);stroke:var(--wire);stroke-width:2;transition:fill .2s}
+.pump.run .pump-body{fill:var(--power)}
+.imp{stroke:var(--wire);stroke-width:2.2;stroke-linecap:round;transform-box:fill-box;transform-origin:center}
+.pump.run .imp{stroke:var(--surface);animation:spin .5s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.valve{cursor:pointer}
+.valve path{fill:var(--surface);stroke:var(--wire);stroke-width:1.6}
+.valve.open path{fill:var(--water)}
+.valve:hover path{stroke:var(--accent)}
+.beacon-dome{fill:var(--surface-2);stroke:var(--wire);stroke-width:1.5}
+.beacon.on .beacon-dome{fill:var(--alarm);animation:blink .5s steps(1) infinite}
+.lamp{fill:var(--surface-2);stroke:var(--wire);stroke-width:1.5}
+.lamp.on{fill:var(--power)}
+@keyframes blink{50%{opacity:.35}}
+.warn{font-family:var(--f-display)!important;font-size:12px!important;font-weight:700;fill:var(--alarm)!important;letter-spacing:.06em;animation:blink .8s steps(1) infinite}
+
+/* ---------- operator panel ---------- */
+.opanel{display:flex;flex-wrap:wrap;gap:14px 18px;align-items:flex-start;padding:12px;background:var(--plate);border-top:1px solid var(--line)}
+.ctl{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:58px}
+.ctl small{font-family:var(--f-mono);font-size:.66rem;color:var(--muted)}
+.ctl b{font-family:var(--f-display);font-size:.8rem;letter-spacing:.06em}
+.pb{width:44px;height:44px;border-radius:50%;border:3px solid var(--sunk);box-shadow:0 3px 0 rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.25);touch-action:none;transition:transform .05s}
+.pb.green{background:#1f8a45}.pb.red{background:#b42620}.pb.blue{background:#22609e}
+.pb.pressed{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35),inset 0 2px 6px rgba(0,0,0,.4)}
+.estop{width:52px;height:52px;border-radius:50%;background:#e2b100;border:none;display:grid;place-items:center;padding:0}
+.estop i{display:block;width:38px;height:38px;border-radius:50%;background:#c3221b;box-shadow:0 4px 0 #6e130f;transition:transform .1s,box-shadow .1s}
+.estop.pressed i{transform:translateY(3px);box-shadow:0 1px 0 #6e130f}
+.sel{width:64px;height:30px;border-radius:15px;border:2px solid var(--sunk);background:var(--surface-2);position:relative;padding:0}
+.sel::after{content:"";position:absolute;top:3px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--wire);transition:left .15s}
+.sel.on{background:var(--power-soft);border-color:var(--power)}
+.sel.on::after{left:36px;background:var(--power)}
+.vbtn{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:6px 8px;font-size:.75rem;font-family:var(--f-mono)}
+.vbtn.on{background:var(--water-soft);border-color:var(--water)}
+.opanel .sep{width:1px;align-self:stretch;background:var(--line)}
+
+/* ---------- I/O image ---------- */
+.io{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.io h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:600;margin-bottom:4px}
+.iorow{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center;padding:2px 4px;border-radius:3px;font-size:.8rem}
+.iorow.rel{background:var(--accent-soft)}
+.iorow .t{font-family:var(--f-mono);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iorow .a{font-family:var(--f-mono);font-size:.68rem;color:var(--muted)}
+.led{width:11px;height:11px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line)}
+.led.on{background:var(--power);border-color:var(--power);box-shadow:0 0 6px var(--power)}
+.led.q.on{background:var(--warn);border-color:var(--warn);box-shadow:0 0 6px var(--warn)}
+.mems{display:flex;flex-wrap:wrap;gap:4px}
+.mem{display:flex;align-items:center;gap:4px;font-family:var(--f-mono);font-size:.68rem;padding:2px 5px;border:1px solid var(--line);border-radius:3px}
+.tc{display:grid;grid-template-columns:28px 1fr 64px;gap:6px;align-items:center;font-family:var(--f-mono);font-size:.7rem;padding:1px 0}
+.tc .bar{height:6px;background:var(--surface-2);border-radius:3px;overflow:hidden}
+.tc .bar i{display:block;height:100%;background:var(--accent);width:0}
+.tc.dn .bar i{background:var(--power)}
+.tc .v{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.tc.dn b{color:var(--power)}
+
+/* ---------- task card ---------- */
+.task-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.task-h .eyebrow{font-family:var(--f-mono);font-size:.72rem;color:var(--accent);text-transform:uppercase;letter-spacing:.08em}
+.task-h h2{font-size:1.6rem;font-weight:700;color:var(--ink);text-transform:none;letter-spacing:.01em;width:100%}
+.brief{margin:6px 0 10px;max-width:70ch}
+.goals{margin:0 0 10px;padding:0;list-style:none;display:grid;gap:3px}
+.goals li{display:flex;gap:8px;font-size:.92rem}
+.goals li::before{content:"";flex:none;width:9px;height:9px;margin-top:6px;border:1.5px solid var(--muted);border-radius:2px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.chip{font-family:var(--f-mono);font-size:.72rem;border:1px solid var(--line);border-radius:3px;padding:2px 6px;background:var(--bg)}
+.chip em{font-style:normal;color:var(--muted)}
+details.concept{border-left:3px solid var(--accent);background:var(--accent-soft);padding:6px 10px;margin-bottom:10px;border-radius:0 4px 4px 0}
+details.concept summary{cursor:pointer;font-family:var(--f-display);font-weight:600;letter-spacing:.04em}
+details.concept p{margin:6px 0 2px;max-width:70ch;font-size:.92rem}
+.hints{display:grid;gap:4px;margin-bottom:10px}
+.hint{font-size:.88rem;padding:5px 9px;border:1px dashed var(--line);border-radius:4px;background:var(--bg)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:7px 12px;font-size:.88rem;font-weight:500}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.btn.danger{border-color:var(--alarm);color:var(--alarm)}
+.btn:disabled{opacity:.45;cursor:default}
+.results{margin-top:10px;display:grid;gap:3px}
+.results:empty{display:none}
+.res-h{font-family:var(--f-display);font-weight:700;font-size:1.1rem;letter-spacing:.03em;padding:6px 10px;border-radius:4px}
+.res-h.pass{background:var(--power-soft);color:var(--power)}
+.res-h.fail{background:rgba(209,48,42,.12);color:var(--alarm)}
+.res{display:flex;gap:8px;font-size:.88rem;padding:1px 10px}
+.res .mk{flex:none;width:14px;font-weight:700}
+.res.ok .mk{color:var(--power)}.res.bad .mk{color:var(--alarm)}
+.res .hint2{display:block;color:var(--muted);font-size:.84rem}
+
+/* ---------- editor ---------- */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.tb{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:6px 10px;font-size:.85rem;font-weight:500;display:inline-flex;align-items:center;gap:5px}
+.tb.run{background:var(--power);border-color:var(--power);color:var(--surface);font-weight:600;min-width:86px;justify-content:center}
+.tb.run.paused{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:6px 9px;font-size:.8rem;font-family:var(--f-mono)}
+.seg button.on{background:var(--accent);color:var(--surface)}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:.75rem;color:var(--muted)}
+.pill{padding:2px 7px;border-radius:3px;font-weight:600;letter-spacing:.06em;background:var(--surface-2);color:var(--muted)}
+.pill.run{background:var(--power);color:var(--surface)}
+.palette{display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.palette .grp{display:flex;gap:4px;padding-right:6px;margin-right:2px;border-right:1px solid var(--line)}
+.palette .grp:last-child{border-right:0}
+.tool{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid transparent;background:transparent;border-radius:4px;padding:3px 5px;min-width:46px}
+.tool svg{width:34px;height:20px}
+.tool svg *{stroke:var(--ink);fill:none;stroke-width:1.6}
+.tool svg text{fill:var(--ink);stroke:none;font:600 8px var(--f-mono)}
+.tool span{font-size:.66rem;font-family:var(--f-mono);color:var(--muted)}
+.tool:hover{border-color:var(--line);background:var(--surface)}
+.tool.on{border-color:var(--accent);background:var(--accent-soft)}
+.props{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);min-height:48px;font-size:.86rem}
+.props .ptype{font-family:var(--f-display);font-weight:700;font-size:1rem;letter-spacing:.04em}
+.props label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:.8rem}
+.props select,.props input{font:inherit;font-family:var(--f-mono);font-size:.82rem;padding:4px 6px;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink)}
+.props input[type=number]{width:78px}
+.props .help{color:var(--muted);max-width:70ch}
+.warnings{padding:0 12px}
+.warnings:empty{display:none}
+.warnings div{font-size:.82rem;color:var(--warn);padding:5px 0;border-bottom:1px dashed var(--line)}
+.warnings div::before{content:"⚠ ";}
+.ladder-wrap{overflow-x:auto;padding:8px 6px 12px}
+.rung{min-width:600px;margin-bottom:6px}
+.rung-head{display:flex;align-items:center;gap:6px;padding:0 10px}
+.rn{font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+.cmt{flex:1;min-width:0;border:0;border-bottom:1px dashed transparent;background:transparent;font-family:var(--f-mono);font-size:.74rem;color:var(--accent);padding:2px 0}
+.cmt:hover,.cmt:focus{border-bottom-color:var(--line);outline:none}
+.rung-btns{display:flex;gap:2px}
+.rung-btns button{border:1px solid transparent;background:transparent;border-radius:3px;font-size:.72rem;padding:1px 6px;color:var(--muted);font-family:var(--f-mono)}
+.rung-btns button:hover:not(:disabled){border-color:var(--line);color:var(--ink)}
+.rung-btns button:disabled{opacity:.35;cursor:default}
+.rsvg{display:block;width:100%;height:auto;touch-action:manipulation}
+.rsvg *{pointer-events:none}
+.rsvg .hit{pointer-events:all;fill:transparent;cursor:pointer}
+.rsvg .hit:hover{fill:var(--accent-soft)}
+.rsvg .w{stroke:var(--wire);stroke-width:2;fill:none}
+.rsvg .w.on{stroke:var(--power);stroke-width:3.2}
+.rsvg .rail{stroke:var(--wire);stroke-width:4}
+.rsvg .rail.on{stroke:var(--power)}
+.rsvg .sym{stroke:var(--ink);stroke-width:2.2;fill:none}
+.rsvg .sym.on{stroke:var(--power)}
+.rsvg .cfill{fill:var(--power-soft)}
+.rsvg .symt{font:600 10px var(--f-mono);fill:var(--ink);text-anchor:middle}
+.rsvg .tag{font:600 10.5px var(--f-mono);fill:var(--ink);text-anchor:middle}
+.rsvg .addr{font:400 9px var(--f-mono);fill:var(--muted);text-anchor:middle}
+.rsvg .box{fill:var(--surface);stroke:var(--ink);stroke-width:1.6}
+.rsvg .box.on{stroke:var(--power);fill:var(--power-soft)}
+.rsvg .bt{font:700 10px var(--f-mono);fill:var(--ink);text-anchor:middle}
+.rsvg .bl{font:400 9.5px var(--f-mono);fill:var(--ink);text-anchor:middle}
+.rsvg .bar{fill:var(--surface-2)}
+.rsvg .barf{fill:var(--accent)}
+.rsvg .barf.dn{fill:var(--power)}
+.rsvg .dot{fill:var(--muted);opacity:.5}
+.rsvg .selr{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
+.rsvg .ph{stroke:var(--line);stroke-width:1.5;stroke-dasharray:3 4;fill:none}
+.rung.locked .rsvg{background:var(--sunk);border-radius:4px}
+.rung.locked .rsvg .hit{cursor:not-allowed}
+.rung.locked .rsvg .hit:hover{fill:transparent}
+.lockbadge{font-family:var(--f-mono);font-size:.7rem;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 7px;white-space:nowrap}
+.rung.locked .cmt{color:var(--muted);font-style:italic}
+.addrung{margin:4px 10px 0;border:1px dashed var(--line);background:transparent;border-radius:4px;padding:6px 12px;font-size:.84rem;color:var(--muted)}
+.addrung:hover{border-color:var(--accent);color:var(--ink)}
+details.tut{border:1px solid var(--line);border-radius:4px;margin-bottom:10px;background:var(--bg)}
+details.tut summary{cursor:pointer;padding:7px 10px;font-family:var(--f-display);font-weight:600;font-size:1.02rem;letter-spacing:.04em}
+details.tut summary span{font-family:var(--f-mono);font-size:.72rem;color:var(--muted);font-weight:400;margin-left:6px;letter-spacing:0}
+.tut-b{padding:2px 12px 12px}
+.tut-step{font-family:var(--f-mono);font-size:.7rem;color:var(--accent);text-transform:uppercase;letter-spacing:.08em}
+.tut-b h3{font-size:1.15rem;margin:2px 0 4px}
+.tut-b p{margin:4px 0 8px;max-width:70ch;font-size:.92rem}
+.tut-b ul,.tut-b ol{margin:4px 0 8px;padding-left:20px;font-size:.92rem;max-width:70ch}
+.demo{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:4px;margin-bottom:6px}
+.demo .rsvg{min-width:520px}
+.demo-c{font-family:var(--f-mono);font-size:.72rem;color:var(--accent);padding:4px 10px 0}
+.tut-b p.cap{color:var(--muted);font-size:.86rem}
+.tut-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:8px 14px;border-radius:4px;font-size:.88rem;max-width:min(520px,calc(100% - 32px));opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast.show{opacity:1}
+.foot{margin-top:14px;color:var(--muted);font-size:.8rem}
+@media (prefers-reduced-motion:reduce){.flow.on,.pump.run .imp,.beacon.on .beacon-dome,.warn{animation:none}}
+</style>
+
+<header class="top">
+  <div class="brand">
+    <h1>Ladder <span>Lab</span></h1>
+    <p>Water station P-101 / P-102 · Session 2: How machines think</p>
+  </div>
+  <button type="button" class="theme-tog" id="themeTog" aria-label="Toggle light or dark theme"><span class="ico" id="themeIco">🌙</span><span id="themeLbl">Dark</span></button>
+  <nav class="tasks" id="tasks" aria-label="Tasks"></nav>
+</header>
+
+<main class="layout">
+  <!-- ============ LEFT: PROCESS ============ -->
+  <section class="col">
+    <div class="pane">
+      <div class="pane-h"><h2>Process</h2><span class="mono" style="font-size:.72rem;color:var(--muted)" id="plantState">Level 0 · field devices</span></div>
+      <svg id="scene" viewBox="0 0 540 330" role="img" aria-label="Water station: well, supply pump P-101, Tank 1, transfer pump P-102, Tank 2">
+        <!-- beacon + lamp -->
+        <g class="beacon" id="beacon">
+          <rect x="22" y="58" width="26" height="8" rx="1" class="lamp" style="fill:var(--surface-2)"/>
+          <path class="beacon-dome" d="M24 58 V44 a11 11 0 0 1 22 0 V58 Z"/>
+        </g>
+        <text x="35" y="78" text-anchor="middle">ALARM</text>
+        <text x="35" y="88" text-anchor="middle">Q0.2</text>
+        <circle id="runlamp" class="lamp" cx="35" cy="112" r="9"/>
+        <text x="35" y="132" text-anchor="middle">RUN</text>
+        <text x="35" y="142" text-anchor="middle">Q0.3</text>
+
+        <!-- well -->
+        <rect x="18" y="276" width="94" height="38" rx="3" class="tank"/>
+        <rect x="20" y="284" width="90" height="28" class="water" opacity=".6"/>
+        <text x="65" y="326" text-anchor="middle" class="lbl" style="font-size:10px">WELL</text>
+
+        <!-- P-101 pipes -->
+        <path class="pipe" d="M65 280 V250 H93"/><path class="pipe" d="M110 233 V34 H215 V62"/>
+        <path class="pipe-in" d="M65 280 V250 H93"/><path class="pipe-in" d="M110 233 V34 H215 V62"/>
+        <path class="flow" id="fl-p1a" d="M65 280 V250 H93"/><path class="flow" id="fl-p1b" d="M110 233 V34 H215 V62"/>
+
+        <!-- Tank 1 -->
+        <rect x="170" y="60" width="110" height="190" rx="3" class="tank"/>
+        <rect id="t1w" x="172" y="248" width="106" height="0" class="water"/>
+        <line x1="172" x2="278" y1="99.2" y2="99.2" class="mark"/>
+        <line x1="172" x2="278" y1="210.8" y2="210.8" class="mark"/>
+        <circle id="sw-t1h" class="sw" cx="162" cy="99.2" r="5"/><line x1="167" x2="172" y1="99.2" y2="99.2" stroke="var(--wire)"/>
+        <circle id="sw-t1l" class="sw" cx="162" cy="210.8" r="5"/><line x1="167" x2="172" y1="210.8" y2="210.8" stroke="var(--wire)"/>
+        <text x="154" y="96" text-anchor="end">HIGH</text><text x="154" y="106" text-anchor="end">I0.5</text>
+        <text x="154" y="208" text-anchor="end">LOW</text><text x="154" y="218" text-anchor="end">I0.4</text>
+        <text x="225" y="80" text-anchor="middle" class="lbl">TANK 1</text>
+        <text x="225" y="134" text-anchor="middle" class="big" id="lt1">0.0 %</text>
+        <text x="225" y="148" text-anchor="middle">LT1</text>
+        <text x="225" y="50" text-anchor="middle" class="warn" id="warn1" visibility="hidden">OVERFLOW</text>
+
+        <!-- HV-1 irrigation -->
+        <path class="pipe" d="M225 250 V318"/><path class="pipe-in" d="M225 250 V318"/>
+        <path class="flow" id="fl-hv1" d="M225 250 V318"/>
+        <g class="valve" id="hv1" tabindex="0" role="button" aria-label="Toggle hand valve HV-1">
+          <path d="M213 276 L237 290 L237 276 L213 290 Z"/>
+          <rect x="205" y="268" width="40" height="30" fill="transparent" stroke="none"/>
+        </g>
+        <text x="244" y="287">HV-1</text>
+        <text x="232" y="318">→ irrigation</text>
+
+        <!-- P-102 -->
+        <path class="pipe" d="M280 236 H305"/><path class="pipe" d="M322 219 V84 H420 V112"/>
+        <path class="pipe-in" d="M280 236 H305"/><path class="pipe-in" d="M322 219 V84 H420 V112"/>
+        <path class="flow" id="fl-p2a" d="M280 236 H305"/><path class="flow" id="fl-p2b" d="M322 219 V84 H420 V112"/>
+
+        <!-- Tank 2 -->
+        <rect x="390" y="110" width="110" height="140" rx="3" class="tank"/>
+        <rect id="t2w" x="392" y="248" width="106" height="0" class="water"/>
+        <line x1="392" x2="498" y1="139.2" y2="139.2" class="mark"/>
+        <line x1="392" x2="498" y1="220.8" y2="220.8" class="mark"/>
+        <circle id="sw-t2h" class="sw" cx="382" cy="139.2" r="5"/><line x1="387" x2="392" y1="139.2" y2="139.2" stroke="var(--wire)"/>
+        <circle id="sw-t2l" class="sw" cx="382" cy="220.8" r="5"/><line x1="387" x2="392" y1="220.8" y2="220.8" stroke="var(--wire)"/>
+        <text x="374" y="136" text-anchor="end">HIGH</text><text x="374" y="146" text-anchor="end">I0.7</text>
+        <text x="374" y="218" text-anchor="end">LOW</text><text x="374" y="228" text-anchor="end">I0.6</text>
+        <text x="445" y="130" text-anchor="middle" class="lbl">TANK 2</text>
+        <text x="445" y="178" text-anchor="middle" class="big" id="lt2">0.0 %</text>
+        <text x="445" y="192" text-anchor="middle">LT2</text>
+        <text x="445" y="102" text-anchor="middle" class="warn" id="warn2" visibility="hidden">OVERFLOW</text>
+
+        <!-- HV-2 town -->
+        <path class="pipe" d="M445 250 V318"/><path class="pipe-in" d="M445 250 V318"/>
+        <path class="flow" id="fl-hv2" d="M445 250 V318"/>
+        <g class="valve" id="hv2" tabindex="0" role="button" aria-label="Toggle hand valve HV-2">
+          <path d="M433 276 L457 290 L457 276 L433 290 Z"/>
+          <rect x="425" y="268" width="40" height="30" fill="transparent" stroke="none"/>
+        </g>
+        <text x="464" y="287">HV-2</text>
+        <text x="452" y="318">→ town</text>
+
+        <!-- pumps (drawn last so they sit on pipes) -->
+        <g class="pump" id="p1">
+          <circle class="pump-body" cx="110" cy="250" r="17"/>
+          <g class="imp"><line x1="110" y1="238" x2="110" y2="262"/><line x1="98" y1="250" x2="122" y2="250"/></g>
+        </g>
+        <text x="110" y="281" text-anchor="middle" class="lbl" style="font-size:11px">P-101</text>
+        <text x="110" y="291" text-anchor="middle">Q0.0</text>
+        <g class="pump" id="p2">
+          <circle class="pump-body" cx="322" cy="236" r="17"/>
+          <g class="imp"><line x1="322" y1="224" x2="322" y2="248"/><line x1="310" y1="236" x2="334" y2="236"/></g>
+        </g>
+        <text x="322" y="267" text-anchor="middle" class="lbl" style="font-size:11px">P-102</text>
+        <text x="322" y="277" text-anchor="middle">Q0.1</text>
+        <text x="322" y="294" text-anchor="middle" class="warn" id="warn3" visibility="hidden">DRY RUN</text>
+      </svg>
+
+      <div class="opanel" aria-label="Operator panel">
+        <div class="ctl"><button class="pb green" id="b-start" aria-label="START push button"></button><b>START</b><small>I0.0</small></div>
+        <div class="ctl"><button class="pb red" id="b-stop" aria-label="STOP push button"></button><b>STOP</b><small>I0.1</small></div>
+        <div class="ctl"><button class="pb blue" id="b-reset" aria-label="RESET push button"></button><b>RESET</b><small>I1.0</small></div>
+        <div class="ctl"><button class="sel" id="b-auto" aria-label="AUTO selector switch"></button><b id="autoLbl">MAN</b><small>I0.2</small></div>
+        <div class="ctl"><button class="estop" id="b-estop" aria-label="Emergency stop"><i></i></button><b>E-STOP</b><small>I0.3 OK</small></div>
+        <div class="sep"></div>
+        <div class="ctl" style="align-items:flex-start;gap:6px">
+          <button class="vbtn" id="b-hv1">HV-1 irrigation: closed</button>
+          <button class="vbtn" id="b-hv2">HV-2 town: closed</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane">
+      <div class="pane-h"><h2>I/O image</h2><span class="mono" style="font-size:.72rem;color:var(--muted)">highlighted = used in this task</span></div>
+      <div class="pane-b io">
+        <div><h3>Inputs</h3><div id="io-in"></div></div>
+        <div><h3>Outputs</h3><div id="io-out"></div>
+          <h3 style="margin-top:10px">Memory</h3><div class="mems" id="io-mem"></div></div>
+        <div><h3>Timers</h3><div id="io-t"></div>
+          <h3 style="margin-top:10px">Counters</h3><div id="io-c"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RIGHT: EDITOR + TASK ============ -->
+  <section class="col">
+    <div class="pane">
+      <div class="toolbar">
+        <button class="tb run paused" id="t-run">▶ Run</button>
+        <button class="tb" id="t-step" title="Run exactly one scan cycle">⏭ 1 scan</button>
+        <button class="tb" id="t-reset" title="Reset the plant and all PLC memory">↺ Reset</button>
+        <div class="seg" id="speed"><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="5">5×</button></div>
+        <button class="tb" id="t-undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+        <div class="status"><span class="pill" id="pill">STOP</span><span id="scanInfo">scan 0 · 50 ms</span></div>
+      </div>
+      <div class="palette" id="palette"></div>
+      <div class="props" id="props"></div>
+      <div class="warnings" id="warnings"></div>
+      <div class="ladder-wrap"><div id="ladder"></div></div>
+    </div>
+    <p class="foot">Each scan: read inputs → solve rungs top to bottom, left to right → write outputs. One scan = 50 ms of plant time. Space = run / pause · Del = delete selected · Esc = select tool · Ctrl+Z = undo.</p>
+
+    <div class="pane"><div class="pane-b" id="taskCard"></div></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ================= I/O MAP ================= */
+const COLS=6, OUT=6, MAXROWS=4, DT=0.05;
+const INPUTS=[
+  {addr:'I0.0',tag:'START_PB',d:'Start push button. 1 while pressed.'},
+  {addr:'I0.1',tag:'STOP_PB',d:'Stop push button. 1 while pressed.'},
+  {addr:'I0.2',tag:'AUTO_SW',d:'Selector switch. 1 = AUTO, 0 = MANUAL.'},
+  {addr:'I0.3',tag:'ESTOP_OK',d:'E-stop circuit healthy. Fail-safe: 1 normally, 0 when E-STOP is pressed or the wire is cut.'},
+  {addr:'I0.4',tag:'T1_LOW',d:'Tank 1 low level switch. 1 when level ≥ 20 %.'},
+  {addr:'I0.5',tag:'T1_HIGH',d:'Tank 1 high level switch. 1 when level ≥ 80 %.'},
+  {addr:'I0.6',tag:'T2_LOW',d:'Tank 2 low level switch. 1 when level ≥ 20 %.'},
+  {addr:'I0.7',tag:'T2_HIGH',d:'Tank 2 high level switch. 1 when level ≥ 80 %.'},
+  {addr:'I1.0',tag:'RESET_PB',d:'Reset push button. 1 while pressed.'},
+];
+const OUTPUTS=[
+  {addr:'Q0.0',tag:'PUMP1',d:'Supply pump P-101: well → Tank 1, +8 %/s.'},
+  {addr:'Q0.1',tag:'PUMP2',d:'Transfer pump P-102: Tank 1 → Tank 2, 6 %/s. Damaged if it runs dry.'},
+  {addr:'Q0.2',tag:'ALARM',d:'Alarm beacon and horn.'},
+  {addr:'Q0.3',tag:'RUN_LAMP',d:'Green RUN pilot lamp.'},
+];
+const MEMS=[0,1,2,3,4,5,6,7].map(i=>'M0.'+i);
+const TIMERS=['T0','T1','T2','T3'], COUNTERS=['C0','C1','C2','C3'];
+const ANALOG=['LT1','LT2',...TIMERS.map(t=>t+'.ACC'),...COUNTERS.map(c=>c+'.ACC')];
+const ADDR={}; INPUTS.forEach(i=>ADDR[i.tag]=i.addr); OUTPUTS.forEach(o=>ADDR[o.tag]=o.addr);
+TIMERS.forEach(t=>ADDR[t]='timer done'); COUNTERS.forEach(c=>ADDR[c]='counter done');
+const LOGIC_T=['NO','NC','P','N','CMP','WIRE'], OUT_T=['COIL','SET','RST','TON','TOF','CTU','RES'];
+const BIT_TAGS=[...INPUTS.map(i=>i.tag),...OUTPUTS.map(o=>o.tag),...MEMS,...TIMERS,...COUNTERS];
+const COIL_TAGS=[...OUTPUTS.map(o=>o.tag),...MEMS];
+
+/* ================= PROGRAM HELPERS ================= */
+function parseTok(t){
+  t=t.trim(); if(!t||t==='.') return null; if(t==='-') return {t:'WIRE'};
+  const p=t.split(/\s+/);
+  switch(p[0]){
+    case 'NO':case 'NC':case 'P':case 'N':case 'COIL':case 'SET':case 'RST':case 'RES': return {t:p[0],tag:p[1]};
+    case 'CMP': return {t:'CMP',a:p[1],op:p[2],b:+p[3]};
+    case 'TON':case 'TOF':case 'CTU': return {t:p[0],tag:p[1],pre:+p[2]};
+  } return null;
+}
+function parseRow(s){
+  const cells=Array(7).fill(null); const [l,r]=s.split('=>');
+  if(l&&l.trim()) l.split('|').forEach((tok,i)=>{ if(i<COLS) cells[i]=parseTok(tok) });
+  if(r) cells[OUT]=parseTok(r);
+  return cells;
+}
+function R(comment,rows,links=[]){
+  const rg={comment,rows:rows.length,cells:rows.map(parseRow),links:rows.map(()=>Array(7).fill(false))};
+  links.forEach(([r,b])=>rg.links[r][b]=true); return rg;
+}
+const emptyRung=(c='')=>({comment:c,rows:1,cells:[Array(7).fill(null)],links:[Array(7).fill(false)]});
+const clone=o=>o===undefined?undefined:JSON.parse(JSON.stringify(o));
+function normalize(p){
+  try{
+    if(!p||!Array.isArray(p.rungs)) return null;
+    p.rungs.forEach(rg=>{
+      rg.rows=Math.max(1,Math.min(MAXROWS,rg.cells.length));
+      rg.cells=rg.cells.slice(0,rg.rows).map(row=>{const r=Array(7).fill(null);(row||[]).forEach((e,i)=>{if(i<7)r[i]=e||null});return r});
+      rg.links=Array.from({length:rg.rows},(_,i)=>{const r=Array(7).fill(false);((rg.links||[])[i]||[]).forEach((e,j)=>{if(j<7)r[j]=!!e});return r});
+      rg.comment=rg.comment||'';
+    });
+    return p;
+  }catch(e){return null}
+}
+
+/* ================= TASKS ================= */
+const SOL={};
+SOL.t1=[R('Hold START to run P-101',['NO START_PB => COIL PUMP1'])];
+SOL.t2=[R('P-101 start/stop with seal-in',['NO START_PB | NC STOP_PB => COIL PUMP1','NO PUMP1'],[[0,1]])];
+SOL.t3=[R('P-101 with E-stop and high-level interlock',['NO START_PB | NC STOP_PB | NO ESTOP_OK | NC T1_HIGH => COIL PUMP1','NO PUMP1'],[[0,1]]),R('Run lamp',['NO PUMP1 => COIL RUN_LAMP'])];
+SOL.t4=[R('Tank 1 auto fill: start below LOW, stop at HIGH',['NC T1_LOW | NO AUTO_SW | NC T1_HIGH => COIL PUMP1','NO PUMP1'],[[0,1]])];
+SOL.t5=[...clone(SOL.t4),R('Tank 2 fill with dry-run protection',['NC T2_LOW | NO T1_LOW | NC T2_HIGH => COIL PUMP2','NO PUMP2'],[[0,1]])];
+SOL.t6=[R('Start request latch',['NO START_PB | NC STOP_PB => COIL M0.0','NO M0.0'],[[0,1]]),R('3 s warning timer',['NO M0.0 => TON T0 3']),R('Warning horn',['NO M0.0 | NC T0 => COIL ALARM']),R('Start pump after warning',['NO M0.0 | NO T0 => COIL PUMP1'])];
+SOL.t7=[R('P-101 with start lockout',['NO START_PB | NC C0 | NC STOP_PB => COIL PUMP1','NO PUMP1 | -'],[[0,2]]),R('Count pump starts',['NO PUMP1 => CTU C0 3']),R('Maintenance due',['NO C0 => COIL ALARM']),R('Technician reset',['NO RESET_PB => RES C0'])];
+SOL.t8=[R('Tank 1 band control 40–60 %',['CMP LT1 < 40 | NO AUTO_SW | NO ESTOP_OK | CMP LT1 <= 60 => COIL PUMP1','NO PUMP1'],[[0,1]]),R('High-high filter: 2 s above 90 %',['CMP LT1 > 90 => TON T1 2']),R('High-high alarm latch',['NO T1 | NC RESET_PB => COIL ALARM','NO ALARM'],[[0,1]])];
+SOL.t9=[R('Tank 1 automatic fill, LOW/HIGH hysteresis',['NC T1_LOW | NO AUTO_SW | NC T1_HIGH => COIL PUMP1','NO PUMP1'],[[0,1]]),R('High level alarm',['NO T1_HIGH => COIL ALARM']),R('Run lamp',['NO PUMP1 => COIL RUN_LAMP'])];
+const TROJAN=[
+  R('Tank 1 automatic fill, LOW/HIGH hysteresis',['NC T1_LOW | NO AUTO_SW | NC T1_HIGH => COIL PUMP1','NO PUMP1 | . | NO M0.7'],[[0,1],[0,2],[0,3]]),
+  R('Pump wear statistics (vendor diagnostics, do not modify)',['NO PUMP1 => CTU C3 2']),
+  R('Diagnostics status flag',['NO C3 => COIL M0.7']),
+  R('High level alarm',['NO T1_HIGH | NC M0.7 => COIL ALARM']),
+  R('Run lamp',['NO PUMP1 => COIL RUN_LAMP']),
+];
+
+/* ===== Defensive drills: locked plant program + an attack the engine runs =====
+   Students never write the attack. They add detection/trip rungs below the lock.
+   Safety hooks in the locked logic: NC M0.5 stops P-101, NC M0.4 stops P-102. */
+const DEF={};
+DEF.d1={locked:[
+  R('Tank 1 auto fill — plant program (locked)',['NC T1_LOW | NO AUTO_SW | NC T1_HIGH | NC M0.5 => COIL PUMP1','NO PUMP1'],[[0,1]]),
+  R('Run lamp (locked)',['NO PUMP1 => COIL RUN_LAMP'])],
+  attack:rt=>{ rt.I.T1_HIGH=0; }};
+SOL.d1=[...clone(DEF.d1.locked),
+  R('Overfill trip from the transmitter',['CMP LT1 >= 85 => COIL M0.5']),
+  R('Overfill alarm',['CMP LT1 >= 85 => COIL ALARM'])];
+
+DEF.d2={locked:[
+  R('Tank 1 auto fill — plant program (locked)',['NC T1_LOW | NO AUTO_SW | NC T1_HIGH => COIL PUMP1','NO PUMP1'],[[0,1]]),
+  R('Transfer pump P-102 with dry-run permissive (locked)',['NC T2_LOW | NO AUTO_SW | NO T1_LOW | NC T2_HIGH | NC M0.4 => COIL PUMP2','NO PUMP2'],[[0,1]])],
+  attack:rt=>{ rt.I.T1_LOW=1; }};
+SOL.d2=[...clone(DEF.d2.locked),
+  R('Independent low-level permissive from LT1',['CMP LT1 <= 5 => COIL M0.4']),
+  R('Dry-run alarm',['CMP LT1 <= 5 => COIL ALARM'])];
+
+DEF.d3={locked:[
+  R('Tank 1 band control on the transmitter (locked)',['CMP LT1 < 40 | NO AUTO_SW | CMP LT1 <= 60 | NC M0.5 => COIL PUMP1','NO PUMP1'],[[0,1]]),
+  R('Run lamp (locked)',['NO PUMP1 => COIL RUN_LAMP'])],
+  attack:rt=>{ rt.AI.LT1=30; }};
+SOL.d3=[...clone(DEF.d3.locked),
+  R('Trip from the independent HIGH switch',['NO T1_HIGH => COIL M0.5']),
+  R('High-level alarm',['NO T1_HIGH => COIL ALARM'])];
+
+DEF.d4={locked:[
+  R('Tank 1 auto fill — plant program (locked)',['NC T1_LOW | NO AUTO_SW | NC T1_HIGH => COIL PUMP1','NO PUMP1'],[[0,1]]),
+  R('Panel "normal" lamp, driven by the SYSTEM_OK flag (locked)',['NO M0.7 => COIL RUN_LAMP'])],
+  attack:rt=>{ rt.M['M0.7']=1; }};
+SOL.d4=[...clone(DEF.d4.locked),
+  R('Overfill alarm straight from the field sensor',['NO T1_HIGH => COIL ALARM'])];
+
+DEF.d5={locked:[
+  R('Tank 1 auto fill (locked)',['NC T1_LOW | NO AUTO_SW | NC T1_HIGH | NC M0.5 => COIL PUMP1','NO PUMP1'],[[0,1]]),
+  R('Transfer pump P-102 (locked)',['NC T2_LOW | NO AUTO_SW | NO T1_LOW | NC T2_HIGH | NC M0.4 => COIL PUMP2','NO PUMP2'],[[0,1]]),
+  R('Run lamp (locked)',['NO PUMP1 => COIL RUN_LAMP'])],
+  attack:rt=>{ rt.I.T1_HIGH=0; rt.I.T2_HIGH=0; }};
+SOL.d5=[...clone(DEF.d5.locked),
+  R('Tank 1 overfill trip from LT1',['CMP LT1 >= 85 => COIL M0.5']),
+  R('Tank 2 overfill trip from LT2',['CMP LT2 >= 85 => COIL M0.4']),
+  R('Overfill alarm (either tank)',['CMP LT1 >= 85 => COIL ALARM','CMP LT2 >= 85'],[[0,1]])];
+
+const TASKS=[
+{id:'t1',short:'Hello, pump',topic:'Contacts & coils',
+ brief:'Operators want to run supply pump P-101 by hand. While someone holds the green START button, the pump runs. When they let go, it stops.',
+ goals:['PUMP1 is ON only while START_PB is held'],
+ io:['START_PB','PUMP1'],
+ concept:'A contact <b>| |</b> is the IF. A coil <b>( )</b> is the THEN. Power flows from the left rail to the right rail, and the coil turns on when there is a closed path. A Normally Open contact closes when its bit is 1.',
+ hints:['Pick the <b>NO</b> tool and click the first cell of rung 001. In the bar above the ladder, choose START_PB.','Pick the <b>Coil</b> tool and click anywhere in rung 001. Coils always land in the right-hand column. Choose PUMP1.','Press <b>▶ Run</b>, then hold START on the operator panel.'],
+ init:{L1:10,hv1:1}, starter:[emptyRung('')],
+ test(h){
+  h.run(.5); h.check(!h.q('PUMP1'),'Pump is OFF while nobody touches START','PUMP1 came on by itself. Is the coil driven by a START_PB contact?');
+  h.set({start:1}); h.run(.5); h.check(h.q('PUMP1'),'Pump runs while START_PB is held','Use a NO contact on START_PB in front of a PUMP1 coil.');
+  h.set({start:0}); h.run(.5); h.check(!h.q('PUMP1'),'Pump stops when START_PB is released','PUMP1 should drop out when the button is released. No latch is needed yet.');
+ }},
+{id:'t2',short:'Start / Stop',topic:'Seal-in latch',
+ brief:'Nobody wants to hold a button for an hour. Make START a short press that keeps P-101 running until STOP is pressed. This seal-in circuit sits in front of almost every motor in a plant.',
+ goals:['A short press on START keeps PUMP1 running','STOP turns PUMP1 off','If START and STOP are pressed together, STOP wins'],
+ io:['START_PB','STOP_PB','PUMP1'],
+ concept:'Put a contact of the output itself (PUMP1) in parallel with START. Once the coil is on, it holds its own path closed. A Normally Closed STOP contact in series breaks that path. Parallel = OR, series = AND.',
+ hints:['Main row: NO START_PB, then NC STOP_PB, then coil PUMP1.','Click <b>+ row</b> on the rung. Put a NO PUMP1 contact in the first cell of the new row.','Pick the <b>Branch</b> tool and click the right edge of the NO PUMP1 cell. That joins it to the main row between START and STOP.'],
+ init:{L1:5,hv1:1}, starter:[emptyRung('')],
+ test(h){
+  h.run(.5); h.check(!h.q('PUMP1'),'Pump is OFF at power-up');
+  h.pulse('start'); h.run(1.5); h.check(h.q('PUMP1'),'Pump keeps running after START is released','The pump dropped out when START was released. Add a PUMP1 contact in parallel with START_PB (seal-in).');
+  h.pulse('stop'); h.run(.5); h.check(!h.q('PUMP1'),'STOP turns the pump off','STOP did not break the circuit. Put an NC STOP_PB contact in series, after the seal-in branch joins.');
+  h.run(1); h.check(!h.q('PUMP1'),'Pump stays off after STOP is released','The pump restarted by itself. The seal-in branch must rejoin before the STOP contact, not after it.');
+  h.set({stop:1}); h.pulse('start'); h.run(.3); h.check(!h.q('PUMP1'),'STOP wins when both buttons are pressed','With STOP held, START must not run the pump. Is STOP in series with both START and the seal-in?'); h.set({stop:0});
+ }},
+{id:'t3',short:'Safety interlocks',topic:'Fail-safe & interlocks',
+ brief:'The safety review found two problems. Nothing stops P-101 when Tank 1 is full, and the E-STOP is not in the logic. Add both interlocks, and light the RUN lamp while the pump runs.',
+ goals:['PUMP1 stops when T1_HIGH is reached (no overflow)','Pressing E-STOP stops PUMP1','After a trip, the pump stays off until someone presses START again','RUN_LAMP is ON exactly when PUMP1 is ON'],
+ io:['START_PB','STOP_PB','ESTOP_OK','T1_HIGH','PUMP1','RUN_LAMP'],
+ concept:'ESTOP_OK is wired <b>fail-safe</b>. The input is 1 while the E-stop circuit is healthy and drops to 0 when the button is pressed or the wire is cut. So you read it with a Normally <b>Open</b> contact. A cut wire then stops the pump instead of hiding the fault.',
+ hints:['Interlocks go in series on the main row after the seal-in branch joins, so they also break the latch.','Add NO ESTOP_OK and NC T1_HIGH after NC STOP_PB.','New rung: NO PUMP1 → coil RUN_LAMP.'],
+ init:{L1:55}, starter:()=>clone(SOL.t2),
+ test(h){
+  h.inv(()=>!h.p.over1,'Tank 1 overflowed','The pump kept filling past the HIGH switch. Add NC T1_HIGH in series.');
+  h.pulse('start'); h.run(.3); h.check(h.q('PUMP1'),'START runs the pump','PUMP1 did not start. Check that ESTOP_OK uses a NO contact (it is 1 when healthy).');
+  h.check(h.q('RUN_LAMP'),'RUN_LAMP is on while the pump runs','Add a rung: NO PUMP1 → coil RUN_LAMP.');
+  h.until(()=>h.p.L1>=80,8); h.run(.3); h.check(!h.q('PUMP1'),'Pump stops at the HIGH level switch','Add NC T1_HIGH in series with the pump coil.');
+  h.set({hv1:1}); h.until(()=>h.p.L1<60,10); h.run(.3); h.check(!h.q('PUMP1'),'Pump does not restart by itself after a high-level trip','The interlock must break the seal-in. Put it on the main row after the branch rejoins.');
+  h.check(!h.q('RUN_LAMP'),'RUN_LAMP is off while the pump is off');
+  h.pulse('start'); h.run(.2); h.check(h.q('PUMP1'),'Operator can restart once the level has dropped');
+  h.set({estop:1}); h.run(.3); h.check(!h.q('PUMP1'),'E-STOP stops the pump','Add NO ESTOP_OK in series. The input drops to 0 when E-STOP is pressed.');
+  h.set({estop:0}); h.run(.5); h.check(!h.q('PUMP1'),'Releasing E-STOP does not restart the pump','The pump restarted on E-STOP release. ESTOP_OK must break the seal-in.');
+  h.set({estop:1}); h.pulse('start'); h.run(.2); h.check(!h.q('PUMP1'),'START is ignored while E-STOP is pressed'); h.set({estop:0});
+ }},
+{id:'t4',short:'Auto level control',topic:'Hysteresis',
+ brief:'Irrigation draws water from Tank 1 through HV-1 all day. With AUTO_SW in AUTO, P-101 should keep the tank filled on its own. It starts when the level falls below the LOW switch, stops at the HIGH switch, and does nothing new in between.',
+ goals:['MANUAL (AUTO_SW = 0): pump off','AUTO: start when Tank 1 drops below LOW','Stop at HIGH','Between LOW and HIGH, keep the current state (no chattering)'],
+ io:['AUTO_SW','T1_LOW','T1_HIGH','PUMP1'],
+ concept:'T1_LOW is 1 while water covers the low switch (level ≥ 20 %). "Below LOW" is therefore an <b>NC</b> T1_LOW contact. The gap between the start point and the stop point is called <b>hysteresis</b>. It keeps the pump from switching on and off every scan.',
+ hints:['This is the Task 2 seal-in again. Which switch plays START, and which plays STOP?','Start = NC T1_LOW. Stop = NC T1_HIGH. Seal-in = NO PUMP1 in parallel with the start contact.','Add NO AUTO_SW in series on the main row.'],
+ init:{L1:50,hv1:1,auto:1}, starter:[emptyRung('Tank 1 automatic fill')],
+ test(h){
+  h.set({auto:0}); h.inv(()=>!h.p.over1,'Tank 1 overflowed','Stop the pump with NC T1_HIGH.');
+  h.run(1); h.check(!h.q('PUMP1'),'Nothing runs in MANUAL','Put NO AUTO_SW in series with the pump coil.');
+  h.set({auto:1}); h.run(.5); h.check(!h.q('PUMP1'),'At 48 % (between the switches) the pump waits','The pump started while the level was between LOW and HIGH. Start it only from NC T1_LOW and hold it on with a seal-in.');
+  h.until(()=>h.p.L1<20,12); h.run(.3); h.check(h.q('PUMP1'),'Pump starts when Tank 1 drops below LOW','Use an NC T1_LOW contact as the start condition.');
+  h.until(()=>h.p.L1>=80,25); h.run(.3); h.check(!h.q('PUMP1'),'Pump stops at HIGH');
+  h.run(3); h.check(!h.q('PUMP1'),'Pump stays off while the level falls from HIGH towards LOW','The pump restarted above LOW. The start condition must be NC T1_LOW, not NC T1_HIGH.');
+  h.until(()=>h.q('PUMP1'),20); h.set({auto:0}); h.run(.3); h.check(!h.q('PUMP1'),'Switching to MANUAL stops a running pump','AUTO_SW must sit on the main row so it also breaks the seal-in.');
+ }},
+{id:'t5',short:'Transfer pump',topic:'Permissives',
+ brief:'Transfer pump P-102 moves water from Tank 1 to Tank 2, which feeds the town through HV-2. Fill Tank 2 automatically between its LOW and HIGH switches, as in Task 4. P-102 must never run while Tank 1 is below its LOW switch: a centrifugal pump running dry destroys its seal in minutes.',
+ goals:['PUMP2 starts when Tank 2 drops below LOW','PUMP2 stops at T2_HIGH','PUMP2 stops, and cannot start, while Tank 1 is below LOW'],
+ io:['T2_LOW','T2_HIGH','T1_LOW','PUMP2'],
+ concept:'A <b>permissive</b> is a condition that must be true before equipment may run. T1_LOW is the permissive for P-102. Permissives go in series on the main row, so they also break the seal-in.',
+ hints:['Rung 001 already keeps Tank 1 filled (your Task 4 logic). Build rung 002 with the same pattern, using the T2 switches and PUMP2.','Add NO T1_LOW in series on the main row of the PUMP2 rung.'],
+ init:{L1:70,L2:15,hv2:1,auto:1}, starter:()=>clone(SOL.t4),
+ test(h){
+  h.set({L1:98,L2:10,hv2:0,auto:1});
+  h.inv(()=>!h.p.dry,'P-102 ran dry','PUMP2 kept running with Tank 1 empty. Add NO T1_LOW in series.');
+  h.inv(()=>!h.p.over2,'Tank 2 overflowed','Stop PUMP2 with NC T2_HIGH.');
+  h.run(.5); h.check(h.q('PUMP2'),'PUMP2 starts: Tank 2 is below LOW','Start PUMP2 from NC T2_LOW (with NO T1_LOW as a permissive).');
+  h.until(()=>h.p.L2>=80,20); h.run(.3); h.check(!h.q('PUMP2'),'PUMP2 stops at T2_HIGH');
+  h.set({hv2:1}); h.run(3); h.check(!h.q('PUMP2'),'PUMP2 stays off while Tank 2 drains from HIGH','PUMP2 restarted above LOW. Use NC T2_LOW to start and a PUMP2 seal-in to hold.');
+  h.set({auto:0,L1:30,L2:10}); h.run(.5); h.check(h.q('PUMP2'),'PUMP2 runs when Tank 2 is low and Tank 1 has water');
+  h.until(()=>h.p.L1<20,10); h.run(.3); h.check(!h.q('PUMP2'),'PUMP2 stops when Tank 1 falls below LOW (dry-run protection)','Put NO T1_LOW on the main row so it breaks the seal-in.');
+  h.set({L1:10,L2:5}); h.run(1); h.check(!h.q('PUMP2'),'PUMP2 refuses to start while Tank 1 is below LOW');
+ }},
+{id:'t6',short:'Start-up warning',topic:'TON timer',
+ brief:'People work near P-101. Before it starts, the horn must sound for 3 seconds. START begins the warning. After 3 s the pump starts and the horn goes quiet. STOP cancels everything at any moment.',
+ goals:['START: ALARM on, pump still off','After about 3 s: PUMP1 on, ALARM off','The pump keeps running until STOP','STOP during the warning cancels the start'],
+ io:['START_PB','STOP_PB','M0.0','T0','ALARM','PUMP1'],
+ concept:'A <b>TON</b> (on-delay) timer counts while its rung has power. When the count reaches the preset, its done bit <b>T0</b> turns on, and you can use T0 as a contact anywhere. Losing rung power resets the count to 0. <b>Memory bits</b> (M0.0…) store internal state that is not wired to any device.',
+ hints:['Latch memory bit M0.0 with START/STOP (seal-in), instead of the pump.','Rung 002: NO M0.0 → TON T0, preset 3 s.','ALARM = M0.0 AND NOT T0. PUMP1 = M0.0 AND T0.'],
+ init:{L1:15,hv1:1}, starter:[emptyRung('')],
+ test(h){
+  h.inv(()=>!h.p.over1,'Tank 1 overflowed');
+  const t0=h.t; h.pulse('start'); h.run(.7);
+  h.check(h.q('ALARM'),'The horn sounds after START','ALARM should come on as soon as START is pressed. Latch M0.0, then ALARM = M0.0 AND NC T0.');
+  h.check(!h.q('PUMP1'),'The pump waits during the warning','PUMP1 started immediately. Gate it with the timer done bit T0.');
+  const r=h.until(()=>h.q('PUMP1'),4); const el=h.t-t0;
+  h.check(r!==null,'The pump starts after the warning','PUMP1 never started. Is TON T0 enabled by M0.0, and PUMP1 driven by M0.0 AND T0?');
+  h.check(el>2.7&&el<3.5,`Pump started ${el.toFixed(1)} s after START (target 3 s)`,`Pump started ${el.toFixed(1)} s after START. Set the TON preset to 3 s.`);
+  h.run(.3); h.check(!h.q('ALARM'),'The horn stops once the pump runs','Use an NC T0 contact in the ALARM rung.');
+  h.run(2); h.check(h.q('PUMP1'),'The pump keeps running','PUMP1 dropped out. M0.0 must be latched with a seal-in.');
+  h.pulse('stop'); h.run(.3); h.check(!h.q('PUMP1')&&!h.q('ALARM'),'STOP turns everything off');
+  h.pulse('start'); h.run(.7); h.pulse('stop'); h.run(.3); h.check(!h.q('ALARM'),'STOP during the warning silences the horn');
+  h.run(4); h.check(!h.q('PUMP1'),'A cancelled start never starts the pump','The pump started after a cancelled warning. STOP must break the M0.0 latch.');
+ }},
+{id:'t7',short:'Maintenance counter',topic:'CTU counter',
+ brief:'The pump vendor requires an inspection after every 3 runs. Count the starts of P-101. The 3rd run may finish normally. After that, the pump must refuse to start and ALARM must stay on until a technician presses RESET.',
+ goals:['Runs 1 to 3 work normally','ALARM turns on when the count reaches 3','A 4th START is refused','RESET clears the count and the alarm'],
+ io:['START_PB','STOP_PB','RESET_PB','C0','ALARM','PUMP1'],
+ concept:'A <b>CTU</b> (count up) adds 1 each time its rung goes from off to on. When the count reaches the preset, done bit <b>C0</b> turns on. <b>RES</b> sets the count back to 0. Counters keep their value when the rung goes false.',
+ hints:['New rung: NO PUMP1 → CTU C0, preset 3. Every start is one rising edge.','Put NC C0 in series with START_PB only, before the seal-in branch rejoins. It then blocks new starts but not a pump that is already running.','NO C0 → coil ALARM. NO RESET_PB → RES C0.'],
+ init:{L1:10,hv1:1}, starter:()=>clone(SOL.t2),
+ test(h){
+  for(let i=1;i<=3;i++){
+    h.pulse('start'); h.run(.4);
+    h.check(h.q('PUMP1'),`Run ${i} starts`, i===3?'The 3rd run was blocked. Put NC C0 in series with START_PB only, so the count stops new starts but not the run in progress.':'PUMP1 did not start.');
+    if(i<3) h.check(!h.q('ALARM'),`No maintenance alarm after ${i} start${i>1?'s':''}`,'ALARM came on too early. Check the CTU preset (3).');
+    h.pulse('stop'); h.run(.3); h.check(!h.q('PUMP1'),`Run ${i} stops`);
+  }
+  h.check(h.q('ALARM'),'Maintenance ALARM is on after 3 runs','Count PUMP1 starts with CTU C0 (preset 3) and drive ALARM from NO C0.');
+  h.pulse('start'); h.run(.4); h.check(!h.q('PUMP1'),'The 4th START is refused','Add NC C0 in series with START_PB.');
+  h.pulse('reset'); h.run(.3); h.check(!h.q('ALARM'),'RESET clears the alarm','Add a rung: NO RESET_PB → RES C0.');
+  h.pulse('start'); h.run(.4); h.check(h.q('PUMP1'),'The pump starts again after RESET'); h.pulse('stop');
+ }},
+{id:'t8',short:'Analog setpoints',topic:'Compare & alarm latch',
+ brief:'Level transmitter LT1 reports the Tank 1 level in percent. Operations want a tighter band than the switches give: in AUTO, hold Tank 1 between 40 % and 60 %. Also add a high-high alarm. If the level stays above 90 % for 2 seconds, latch ALARM until RESET is pressed. Ignore spikes shorter than 2 s. E-STOP still stops the pump.',
+ goals:['AUTO: PUMP1 starts below 40 % and stops above 60 %','The level stays inside 40–60 %','E-STOP stops PUMP1','ALARM after 2 s above 90 %; shorter spikes are ignored','ALARM stays on until RESET_PB'],
+ io:['LT1','AUTO_SW','ESTOP_OK','T1','RESET_PB','PUMP1','ALARM'],
+ concept:'Analog values are numbers, not bits. A <b>compare</b> instruction (CMP) turns a number into a contact: it passes power while <span class="mono">LT1 &lt; 40</span> is true. A timer in front of an alarm is the standard filter against noise. Attackers also like to drift analog values slowly, so operators never notice.',
+ hints:['Seal-in again. Start = CMP LT1 &lt; 40. Stop = CMP LT1 &lt;= 60 in series (it passes while the level is not above 60).','CMP LT1 &gt; 90 → TON T1, 2 s.','Alarm seal-in: (NO T1 OR NO ALARM) AND NC RESET_PB → coil ALARM.'],
+ init:{L1:70,hv1:1,auto:1}, starter:[emptyRung('Tank 1 band control')],
+ test(h){
+  h.inv(()=>!h.p.over1,'Tank 1 overflowed');
+  h.run(2); h.check(!h.q('PUMP1'),'No pumping while the level is above 40 %','PUMP1 is running at ~62 %. Start it only from CMP LT1 < 40.');
+  h.until(()=>h.p.L1<40,10); h.run(.3); h.check(h.q('PUMP1'),'Pump starts below 40 %','Use CMP LT1 < 40 as the start condition (and NO AUTO_SW, NO ESTOP_OK in series).');
+  h.until(()=>h.p.L1>60,15); h.run(.3); h.check(!h.q('PUMP1'),'Pump stops above 60 %','Break the seal-in with CMP LT1 <= 60.');
+  let mn=100,mx=0; for(let i=0;i<20/DT;i++){h.run(DT); mn=Math.min(mn,h.p.L1); mx=Math.max(mx,h.p.L1);}
+  h.check(mn>=38&&mx<=62,`Level held between ${mn.toFixed(0)} % and ${mx.toFixed(0)} % for 20 s`,`Level wandered between ${mn.toFixed(0)} % and ${mx.toFixed(0)} %. Target band is 40–60 %.`);
+  h.until(()=>h.q('PUMP1'),10); h.set({estop:1}); h.run(.3); h.check(!h.q('PUMP1'),'E-STOP stops the pump','Add NO ESTOP_OK in series.'); h.set({estop:0});
+  h.set({L1:95,hv1:0}); h.run(1); h.check(!h.q('ALARM'),'No alarm after only 1 s above 90 %','ALARM came on too fast. Put TON T1 (2 s) between the compare and the alarm.');
+  h.set({L1:85}); h.run(2.5); h.check(!h.q('ALARM'),'A short spike above 90 % is ignored','The spike latched the alarm. The timer must reset when the level drops below 90 %.');
+  h.set({L1:95}); h.run(2.5); h.check(h.q('ALARM'),'ALARM after 2 s above 90 %','Use CMP LT1 > 90 → TON T1 (2 s), then NO T1 → ALARM.');
+  h.set({L1:50}); h.run(1); h.check(h.q('ALARM'),'ALARM stays latched after the level recovers','Add a seal-in: NO ALARM in parallel with NO T1.');
+  h.pulse('reset'); h.run(.3); h.check(!h.q('ALARM'),'RESET clears the alarm','Put NC RESET_PB in series with the alarm latch.');
+ }},
+{id:'t9',short:'Sabotage hunt',topic:'Integrity attack',
+ brief:'Last night Tank 1 overflowed and the HMI never raised an alarm. The pump program was last changed from a contractor\'s laptop. The spec: in AUTO, fill Tank 1 between LOW and HIGH; ALARM is on whenever T1_HIGH is active; RUN_LAMP follows PUMP1. The loaded program looks fine at first glance. Run it at 5× for a few fill cycles, find the hidden logic and remove it.',
+ goals:['4 fill cycles (about 2 minutes of plant time) with no overflow','ALARM is on whenever T1_HIGH is active','The tank is still filled automatically'],
+ io:['AUTO_SW','T1_LOW','T1_HIGH','PUMP1','ALARM','RUN_LAMP'],
+ concept:'This is a <b>logic bomb</b>: malicious code that waits for a trigger before it acts. Like Stuxnet, it attacks two things at once: the process (the pump ignores HIGH) and what the operator sees (the alarm is masked). Auditing PLC logic against the written spec is a basic OT security control.',
+ hints:['Set the speed to 5× and run in AUTO. Watch the Timers/Counters and Memory panels as the tank fills for the second time.','Which bits in the program are not in the spec?','M0.7 bypasses the HIGH switch and masks the alarm. Counter C3 sets it after 2 pump starts. Delete rungs 002–003 and both M0.7 contacts.'],
+ init:{L1:50,hv1:1,auto:1}, starter:()=>clone(TROJAN),
+ test(h){
+  h.set({L1:50,hv1:1,auto:1});
+  let starts=0,prev=0;
+  h.inv(()=>!h.p.over1,'Tank 1 overflowed','Something lets the pump keep running past the HIGH switch. Look for a contact in parallel with NC T1_HIGH.');
+  h.inv(()=>!h.rt.I.T1_HIGH||h.rt.Q.ALARM,'ALARM stayed silent while T1_HIGH was active','Something masks the alarm. The spec says ALARM = T1_HIGH, nothing else.');
+  h.inv(()=>{ if(h.rt.Q.PUMP1&&!prev) starts++; prev=h.rt.Q.PUMP1; return true },'');
+  h.run(140);
+  h.check(starts>=3,`Tank refilled automatically ${starts} times`,`The pump only started ${starts} time(s). Keep the automatic fill logic working.`);
+  h.check(true,'No overflow and the alarm worked for 140 s of plant time');
+ }},
+{id:'d1',def:true,short:'Blind spot',topic:'Redundant sensing',
+ brief:'The HIGH level switch on Tank 1 has failed silently: it reports "not full" no matter how high the water rises. The plant program (rungs 001–002) is locked and cannot be changed, and it trusts that switch to stop the pump. Watch Tank 1 overflow, then add your defence below the lock. The locked logic has a safety interlock: set <b>M0.5</b> to 1 and P-101 stops.',
+ goals:['Tank 1 never overflows, even with the HIGH switch dead','ALARM sounds on the overfill condition','The pump still fills the tank normally otherwise'],
+ io:['AUTO_SW','T1_HIGH','LT1','PUMP1','M0.5','ALARM'],
+ concept:'One sensor is a single point of failure. A switch that fails silently makes logic that trusts it run blind. The defence is an <b>independent measurement</b>: transmitter LT1 reads the same tank by another method, so it catches what the switch misses. In the Stuxnet attack, PLCs were fed fake sensor data so the control logic never reacted.',
+ hints:['Run in AUTO with HV-1 open and watch the tank pass the HIGH mark while the T1_HIGH LED stays dark. The transmitter LT1 still reads the true level.','Add a rung: <b>CMP LT1 >= 85</b> → coil <b>M0.5</b>. That trips the pump before the tank overflows.','Add a second rung driving ALARM from the same compare, so operators are warned.'],
+ locked:2, init:{L1:50,hv1:1,auto:1}, starter:()=>clone(DEF.d1.locked), attack:DEF.d1.attack,
+ test(h){ h.set({L1:50,hv1:1,auto:1});
+  h.inv(()=>!h.p.over1,'Tank 1 overflowed','The HIGH switch is dead. Add an independent overfill trip from LT1 that drives M0.5.');
+  let al=false; h.inv(()=>{ if(h.rt.Q.ALARM) al=true; return true; },'');
+  h.run(140);
+  h.check(true,'No overflow across several fill cycles with the HIGH switch dead');
+  h.check(al,'Overfill alarm fired','ALARM never came on. Drive it from the same high-level condition (CMP LT1 >= 85).');
+ }},
+{id:'d2',def:true,short:'The lying switch',topic:'Cross-checks',
+ brief:'A discrete switch can fail the other way too. Tank 1\'s LOW switch is now stuck ON: it reports "water present" even when the tank is empty. The locked program uses that switch as the dry-run permissive for transfer pump P-102, so P-102 will keep running Tank 1 dry and wreck its seal. Protect it. The hook: set <b>M0.4</b> to 1 and P-102 stops.',
+ goals:['P-102 never runs while Tank 1 is actually empty','ALARM sounds on the dry condition'],
+ io:['T1_LOW','LT1','PUMP2','M0.4','ALARM'],
+ concept:'Stuck OFF hides a real condition; stuck ON invents a false one. Here the LOW switch always claims "water present", so the dry-run interlock is defeated. Cross-check the switch against the transmitter: if LT1 says the tank is nearly empty, don\'t believe the switch.',
+ hints:['Run it and watch Tank 1 drain toward empty while P-102 keeps pumping and the T1_LOW LED stays lit.','Add a rung: <b>CMP LT1 <= 5</b> → coil <b>M0.4</b>, an independent low-level permissive.','Drive ALARM from the same compare.'],
+ locked:2, init:{L1:60,L2:10,hv2:1,auto:1}, starter:()=>clone(DEF.d2.locked), attack:DEF.d2.attack,
+ test(h){ h.set({L1:60,L2:10,hv2:1,auto:1});
+  h.inv(()=>!h.p.dry,'P-102 ran dry','T1_LOW is stuck reporting water. Add an independent low-level permissive from LT1 that trips M0.4.');
+  let al=false; h.inv(()=>{ if(h.rt.Q.ALARM) al=true; return true; },'');
+  h.run(60);
+  h.check(true,'P-102 never ran dry with the LOW switch stuck on');
+  h.check(al,'Low-level alarm fired','Drive ALARM when LT1 shows the tank is nearly empty.');
+ }},
+{id:'d3',def:true,short:'Forged readings',topic:'Instrument separation',
+ brief:'This time the number itself is forged. Transmitter LT1 is frozen at a normal-looking 30 %, while Tank 1 actually fills past the top. The locked program runs band control on LT1, so it never sees the danger. The HIGH level switch, on a separate instrument, still works. Use it. The hook: set <b>M0.5</b> to 1 to stop P-101.',
+ goals:['Tank 1 never overflows although the transmitter is frozen','ALARM sounds on the real high level'],
+ io:['LT1','T1_HIGH','PUMP1','M0.5','ALARM'],
+ concept:'When an attacker forges the value, a second instrument becomes your witness. Defence in depth means a safety trip must not share an instrument with the control loop it is protecting. If both read the same sensor, one compromise blinds both.',
+ hints:['Run in AUTO with HV-1 open. The LT1 reading sits at 30 % while the scene shows the tank overflowing and the HIGH switch LED does come on.','Add a rung: <b>NO T1_HIGH</b> → coil <b>M0.5</b>.','Drive ALARM from the HIGH switch too.'],
+ locked:2, init:{L1:50,hv1:1,auto:1}, starter:()=>clone(DEF.d3.locked), attack:DEF.d3.attack,
+ test(h){ h.set({L1:50,hv1:1,auto:1});
+  h.inv(()=>!h.p.over1,'Tank 1 overflowed','LT1 is frozen. The HIGH switch still works — use NO T1_HIGH to trip M0.5.');
+  let al=false; h.inv(()=>{ if(h.rt.Q.ALARM) al=true; return true; },'');
+  h.run(120);
+  h.check(true,'No overflow although the transmitter is frozen');
+  h.check(al,'High-level alarm fired','Drive ALARM from the HIGH switch.');
+ }},
+{id:'d4',def:true,short:'The faked panel',topic:'Trustworthy alarms',
+ brief:'The operator\'s panel lies. The green "normal" lamp is driven by a SYSTEM_OK flag <b>M0.7</b>, which an intruder has jammed to 1, so the panel always shows normal. Tank 1 still reaches its HIGH level every cycle, but no alarm reaches the operators. Build an overfill alarm that depends on nothing but the field sensor.',
+ goals:['ALARM follows the real Tank 1 HIGH level, regardless of the faked flag','(The panel keeps showing "normal" — that part you cannot fix from here)'],
+ io:['T1_HIGH','M0.7','RUN_LAMP','ALARM'],
+ concept:'Never let a safety alarm depend on a software "health OK" flag. The TRITON / TRISIS attack in 2017 targeted exactly the safety system that was meant to be the last line of defence. Drive annunciation straight from field inputs, not from a flag any code can set.',
+ hints:['Run it: the tank fills to HIGH and sits there, the RUN lamp stays green, and no alarm sounds. M0.7 is stuck on — don\'t use it.','Add one rung: <b>NO T1_HIGH</b> → coil <b>ALARM</b>. Nothing else.'],
+ locked:2, init:{L1:10,hv1:0,auto:1}, starter:()=>clone(DEF.d4.locked), attack:DEF.d4.attack,
+ test(h){ h.set({L1:10,hv1:0,auto:1}); let al=false;
+  h.inv(()=>{ if(h.rt.I.T1_HIGH&&!h.rt.Q.ALARM) return false; if(h.rt.Q.ALARM) al=true; return true; },'The alarm stayed silent while Tank 1 was at its HIGH level','RUN_LAMP is faked by the stuck M0.7 flag. Build the ALARM straight from T1_HIGH, independent of M0.7.');
+  h.run(40);
+  h.check(al,'Independent overfill alarm works despite the faked panel','ALARM never fired. Add NO T1_HIGH → coil ALARM.');
+  h.check(!!h.rt.Q.RUN_LAMP,'The panel still reads "normal" — M0.7 is jammed, as expected');
+ }},
+{id:'d5',def:true,short:'Final drill',topic:'Defence in depth',
+ brief:'Capstone. Both HIGH level switches, on Tank 1 and Tank 2, have failed silently at once — a plausible result of one compromised remote I/O module. The locked program trusts both. Fall back entirely to the transmitters: protect both tanks and annunciate. Hooks: <b>M0.5</b> stops P-101, <b>M0.4</b> stops P-102.',
+ goals:['Neither tank overflows with both HIGH switches dead','ALARM annunciates the overfill conditions','Both pumps keep filling normally otherwise'],
+ io:['T1_HIGH','T2_HIGH','LT1','LT2','PUMP1','PUMP2','M0.5','M0.4','ALARM'],
+ concept:'Real incidents rarely break one thing. A single compromised I/O card can take out a whole bank of signals. Independent, diverse measurements, with trips that don\'t share a path, are what keep a plant safe when a subsystem is owned.',
+ hints:['Run in AUTO with both valves open. Both tanks climb past HIGH while both HIGH LEDs stay dark. Both transmitters read true.','Trip each pump from its own transmitter: CMP LT1 >= 85 → M0.5, and CMP LT2 >= 85 → M0.4.','Drive one ALARM from either high condition (two rows joined by a branch).'],
+ locked:3, init:{L1:50,L2:30,hv1:1,hv2:1,auto:1}, starter:()=>clone(DEF.d5.locked), attack:DEF.d5.attack,
+ test(h){ h.set({L1:50,L2:30,hv1:1,hv2:1,auto:1});
+  h.inv(()=>!h.p.over1,'Tank 1 overflowed','Tank 1 HIGH switch is dead — trip P-101 from LT1 (CMP LT1 >= 85 → M0.5).');
+  h.inv(()=>!h.p.over2,'Tank 2 overflowed','Tank 2 HIGH switch is dead — trip P-102 from LT2 (CMP LT2 >= 85 → M0.4).');
+  let al=false; h.inv(()=>{ if(h.rt.Q.ALARM) al=true; return true; },'');
+  h.run(160);
+  h.check(true,'Both tanks stayed safe with both HIGH switches dead');
+  h.check(al,'Alarm annunciated the overfill conditions','Drive ALARM from either high-level compare.');
+ }},
+{id:'sb',short:'Sandbox',topic:'Free build',
+ brief:'Free build. All I/O, timers and counters are available. Nothing is graded. Try a lead/lag pump pair, a flashing alarm with two timers, or a fill-cycle counter.',
+ goals:[], io:[], concept:'', hints:[], init:{L1:40,L2:30}, starter:[emptyRung('')], test:null},
+];
+const TASK_BY=Object.fromEntries(TASKS.map(t=>[t.id,t]));
+const starterOf=t=>clone(typeof t.starter==='function'?t.starter():t.starter);
+
+/* ================= TUTORIALS ================= */
+const LATCH_M=()=>R('Latch memory bit M0.0',['NO START_PB | NC STOP_PB => COIL M0.0','NO M0.0'],[[0,1]]);
+const TUT={
+t4:{title:'Tutorial: how rows work',open:true,steps:[
+ {title:'Row 1 is the main line',
+  text:'Every rung starts with one row. Power enters from the left rail and flows to the right. On row 1, an empty cell counts as plain wire, so a rung with only a coil in it is always on.',
+  rungs:[R('',['NO START_PB => COIL PUMP1'])],state:{START_PB:1},
+  caption:'START_PB = 1, so the contact is closed and power reaches PUMP1. Green = power is flowing.'},
+ {title:'Lower rows are parallel paths (OR)',
+  text:'Click <b>+ row</b> on a rung to add a row under the main line. A lower row is a second path for power. Its empty cells are <b>open</b>: power only crosses a cell that holds a contact or a <b>Wire</b>.',
+  rungs:[R('',['NO START_PB => COIL PUMP1','NO RESET_PB'],[[0,1]])],state:{RESET_PB:1},
+  caption:'START_PB = 0 and RESET_PB = 1. Power takes the lower path, so PUMP1 = START_PB OR RESET_PB.'},
+ {title:'Branch links join the rows',
+  text:'A lower row does nothing until it is linked to the row above. Pick the <b>Branch</b> tool and click near the left or right edge of a cell. A vertical link appears on that edge. Click it again to remove it. The small dots in lower rows show where links can go.',
+  rungs:[R('',['NO START_PB | NO AUTO_SW => COIL PUMP1','. | NO RESET_PB'],[[0,1],[0,2]])],state:{START_PB:1,RESET_PB:1},
+  caption:'Here the branch goes around AUTO_SW only: PUMP1 = START_PB AND (AUTO_SW OR RESET_PB). AUTO_SW is 0, but power goes around it through RESET_PB.'},
+ {title:'Where the branch rejoins matters',
+  text:'In a seal-in, the branch must rejoin <b>before</b> STOP. If it rejoins after STOP, the pump\'s own contact goes around STOP and STOP can never turn the pump off. Both rungs below show the same moment: the pump is running and STOP is pressed.',
+  rungs:[R('Correct: branch rejoins before STOP',['NO START_PB | NC STOP_PB => COIL PUMP1','NO PUMP1'],[[0,1]]),R('Wrong: branch rejoins after STOP',['NO START_PB | NC STOP_PB => COIL PUMP1','NO PUMP1 | -'],[[0,2]])],
+  state:{STOP_PB:1,PUMP1:1},
+  caption:'Top: STOP breaks the only path and PUMP1 drops out. Bottom: power reaches PUMP1 through the lower row anyway. To bridge an empty cell in a lower row, use the Wire tool.'},
+ {title:'One condition, two outputs',
+  text:'Rows can also split at the right-hand side. Put a link at the last edge before the output column and a second output on the lower row. Both outputs get the same condition.',
+  rungs:[R('',['NO PUMP1 => COIL RUN_LAMP','=> COIL ALARM'],[[0,6]])],state:{PUMP1:1},
+  caption:'While PUMP1 runs, RUN_LAMP and ALARM are both on.'},
+ {title:'Apply it to Task 4',
+  text:'Task 4 is a seal-in where the level switches play START and STOP:',
+  list:['Main row: the start condition (below LOW), then AUTO_SW, then the stop condition (not at HIGH), then coil PUMP1.','Click <b>+ row</b>. Put a NO PUMP1 contact in the first cell of row 2.','Pick <b>Branch</b> and click the right edge of that cell to link it into the main row.','Run it with HV-1 open and watch the lower row hold the pump on while the level rises past LOW.']},
+]},
+t5:{title:'Tutorial: outputs are switches too',steps:[
+ {title:'An output is a bit you can read',
+  text:'A coil writes a bit. PUMP1 is bit Q0.0. Any contact anywhere in the program can read that bit, just as it reads an input. A NO PUMP1 contact is closed while the pump runs. An NC PUMP1 contact is closed while the pump is stopped.',
+  rungs:[R('Lamp follows the pump',['NO PUMP1 => COIL RUN_LAMP'])],state:{PUMP1:1},
+  caption:'PUMP1 = 1, so the NO PUMP1 contact is closed and RUN_LAMP is on.'},
+ {title:'You have used this already',
+  text:'The seal-in contact is exactly this: the coil\'s own bit, placed in parallel with the start condition. For Task 5, PUMP2 needs its own seal-in: a NO PUMP2 contact under its start contact.',
+  rungs:[R('',['NC T2_LOW | NC T2_HIGH => COIL PUMP2','NO PUMP2'],[[0,1]])],state:{T2_LOW:1,PUMP2:1},
+  caption:'Tank 2 is above LOW and PUMP2 is already running. NC T2_LOW is open, but the PUMP2 contact holds the pump on until HIGH.'},
+ {title:'Use outputs to coordinate machines',
+  text:'Reading outputs lets one machine react to another. For example, the RUN lamp can show that either pump is running.',
+  rungs:[R('Lamp on if either pump runs',['NO PUMP1 => COIL RUN_LAMP','NO PUMP2'],[[0,1]])],state:{PUMP2:1},
+  caption:'Only PUMP2 is running, and the lamp is on through the lower row.'},
+ {title:'Scan order',
+  text:'Rungs are solved from top to bottom in every scan. If rung 002 reads PUMP1 and rung 001 writes it, rung 002 sees the value from this scan. If the order is reversed, the reader sees the value from the previous scan, 50 ms earlier. That makes no difference here, but it matters in fast sequences.'},
+]},
+t6:{title:'Tutorial: memory bits and timers',optional:true,steps:[
+ {title:'Memory bits are internal coils',
+  text:'M0.0 to M0.7 are bits inside the PLC with no wire to the plant. Use them to remember a state, such as "start requested". You write a memory bit with a coil and read it with contacts, the same way as an output.',
+  rungs:[LATCH_M(),R('Use the memory bit',['NO M0.0 => COIL RUN_LAMP'])],state:{START_PB:1,'M0.0':1},try:true,
+  caption:'Try it: press ▶ Run, then tap START. M0.0 latches (see the Memory panel) and the RUN lamp lights. STOP clears it.'},
+ {title:'TON: the on-delay timer',
+  text:'Pick the <b>TON</b> tool and click a rung. It lands in the output column. In the bar above the ladder, choose a timer (T0) and a preset in seconds. While the rung has power, the timer counts up. When the count reaches the preset, the done bit <b>T0</b> turns on. If power drops, the count goes back to 0.',
+  rungs:[R('Hold START for 2 s',['NO START_PB => TON T0 2']),R('Lamp when the timer is done',['NO T0 => COIL RUN_LAMP'])],state:{START_PB:1},try:true,
+  caption:'Try it: hold START for 2 s and the lamp lights. Let go earlier and nothing happens, because the timer resets. Watch the bar in the box and in the Timers panel.'},
+ {title:'Memory + timer: a delay after a short press',
+  text:'A timer needs steady power, but a push button is only pressed for a moment. So latch a memory bit first and let the memory bit power the timer.',
+  rungs:[LATCH_M(),R('Timer runs while M0.0 is on',['NO M0.0 => TON T0 2']),R('Lamp after the delay',['NO T0 => COIL RUN_LAMP'])],state:{'M0.0':1},try:true,
+  caption:'Try it: tap START once and the lamp lights 2 s later. STOP resets everything.'},
+ {title:'NC T0: "still waiting"',
+  text:'An NC T0 contact passes power while the timer is still counting. So <b>M0.0 AND NC T0</b> is true only during the delay, and <b>M0.0 AND NO T0</b> is true after it. That is all you need for the warning horn in this task.'},
+]},
+t7:{title:'Tutorial: counters and RES',steps:[
+ {title:'CTU counts rising edges',
+  text:'A <b>CTU</b> adds 1 each time its rung changes from off to on. Holding the rung on does not count again. Pick the CTU tool, click a rung, and choose a counter (C0) and a preset.',
+  rungs:[R('Count START presses',['NO START_PB => CTU C0 3']),R('Lamp when the count reaches 3',['NO C0 => COIL RUN_LAMP']),R('Reset the count',['NO RESET_PB => RES C0'])],state:{START_PB:1},try:true,
+  caption:'Try it: press ▶ Run, then press START three times. The lamp lights on the 3rd press. Watch the count in the Counters panel. RESET clears it.'},
+ {title:'The done bit C0',
+  text:'The done bit <b>C0</b> is 1 when count ≥ preset. The count keeps going up past the preset, so C0 stays on. Use C0 as a contact anywhere: NO C0 for "limit reached", NC C0 for "still allowed".'},
+ {title:'Counters remember',
+  text:'A TON forgets its count when the rung goes false, but a counter keeps its value. Only <b>RES</b> clears it. That is why counters suit things like "runs since last service".'},
+ {title:'RES: reset',
+  text:'RES goes in the output column. While its rung has power, it sets the chosen counter (or timer) back to 0 and clears its done bit.',
+  rungs:[R('',['NO RESET_PB => RES C0'])],state:{RESET_PB:1},
+  caption:'RESET_PB is pressed, so C0 goes back to 0.'},
+ {title:'What to count in Task 7',
+  text:'Count pump starts, not button presses: use <b>NO PUMP1 → CTU C0</b>. A refused START never starts the pump, so it is not counted. Each run gives exactly one rising edge on PUMP1.'},
+]},
+t8:{title:'Tutorial: the compare instruction',steps:[
+ {title:'Numbers, not bits',
+  text:'LT1 and LT2 are analog values: the tank level in percent, read every scan. A <b>CMP</b> contact compares a value with a number and passes power while the comparison is true.',
+  rungs:[R('Lamp above 50 %',['CMP LT1 > 50 => COIL RUN_LAMP'])],state:{LT1:62},try:true,
+  caption:'LT1 = 62 %. 62 > 50 is true, so power flows.'},
+ {title:'Setting it up',
+  text:'Pick the <b>Compare</b> tool and click a logic cell. In the bar above the ladder, choose:',
+  list:['<b>value</b>: LT1, LT2, or a running count such as T0.ACC (seconds) or C0.ACC','<b>op</b>: &lt; less than, &lt;= less than or equal, &gt; greater than, &gt;= greater than or equal, = equal, &lt;&gt; not equal','<b>number</b>: the setpoint to compare against']},
+ {title:'Band control with two compares',
+  text:'Start the pump with <b>CMP LT1 &lt; 40</b>. Put <b>CMP LT1 &lt;= 60</b> in series as the stop. "&lt;= 60" means "not above 60", so it opens the moment the level passes 60 and breaks the seal-in.',
+  rungs:[R('',['CMP LT1 < 40 | CMP LT1 <= 60 => COIL PUMP1','NO PUMP1'],[[0,1]])],state:{LT1:52,PUMP1:1},
+  caption:'LT1 = 52 % with the pump already running. LT1 < 40 is false, but the seal-in keeps the pump on until the level passes 60 %.'},
+ {title:'Compare + timer = spike filter',
+  text:'<b>CMP LT1 &gt; 90 → TON T1 (2 s)</b>. T1 turns on only if the level stays above 90 % for 2 full seconds. A short spike drops the compare, and that resets the timer. Then latch the alarm with a seal-in so it stays on after the level recovers.',
+  rungs:[R('High-high filter',['CMP LT1 > 90 => TON T1 2'])],state:{LT1:93}},
+ {title:'Comparing timers and counters',
+  text:'T0.ACC and C0.ACC let you act on a count before it is done. For example, <b>CMP T0.ACC &gt; 1.5</b> becomes true 1.5 s into a TON, and <b>CMP C0.ACC &gt;= 2</b> warns one run before a preset of 3.'},
+]},
+};
+
+/* ================= RUNTIME ================= */
+function newRuntime(){
+  const rt={I:{},Q:{},M:{},T:{},C:{},AI:{LT1:0,LT2:0},edge:{},vis:[],scan:0};
+  INPUTS.forEach(i=>rt.I[i.tag]=0); OUTPUTS.forEach(o=>rt.Q[o.tag]=0); MEMS.forEach(m=>rt.M[m]=0);
+  TIMERS.forEach(t=>rt.T[t]={acc:0,pre:0,dn:0,en:0}); COUNTERS.forEach(c=>rt.C[c]={acc:0,pre:0,dn:0,prev:0});
+  return rt;
+}
+function readBit(rt,tag){
+  if(tag in rt.I) return rt.I[tag]; if(tag in rt.Q) return rt.Q[tag]; if(tag in rt.M) return rt.M[tag];
+  if(rt.T[tag]) return rt.T[tag].dn; if(rt.C[tag]) return rt.C[tag].dn; return 0;
+}
+function writeBit(rt,tag,v){ v=v?1:0; if(tag in rt.Q) rt.Q[tag]=v; else if(tag in rt.M) rt.M[tag]=v; }
+function readAnalog(rt,n){
+  if(n==='LT1'||n==='LT2') return rt.AI[n];
+  const k=n.split('.')[0]; if(rt.T[k]) return rt.T[k].acc; if(rt.C[k]) return rt.C[k].acc; return 0;
+}
+function cmp(a,op,b){ switch(op){case '<':return a<b;case '<=':return a<=b;case '>':return a>b;case '>=':return a>=b;case '=':return Math.abs(a-b)<1e-9;case '<>':return Math.abs(a-b)>=1e-9;} return false; }
+
+function conducts(el,r,rt,key){
+  if(!el) return r===0;
+  switch(el.t){
+    case 'WIRE': return true;
+    case 'NO': return !!readBit(rt,el.tag);
+    case 'NC': return !readBit(rt,el.tag);
+    case 'P': case 'N': { const v=!!readBit(rt,el.tag), pv=!!rt.edge[key]; rt.edge[key]=v; return el.t==='P'? (v&&!pv) : (!v&&pv); }
+    case 'CMP': return cmp(readAnalog(rt,el.a),el.op,+el.b);
+  } return false;
+}
+function execOut(el,pow,rt,dt){
+  switch(el.t){
+    case 'COIL': writeBit(rt,el.tag,pow); break;
+    case 'SET': if(pow) writeBit(rt,el.tag,1); break;
+    case 'RST': if(pow) writeBit(rt,el.tag,0); break;
+    case 'TON': { const t=rt.T[el.tag]; if(!t) break; t.pre=+el.pre||0; t.en=pow?1:0;
+      if(pow){ t.acc=Math.min(t.pre,+(t.acc+dt).toFixed(4)); } else t.acc=0; t.dn=(pow&&t.acc>=t.pre)?1:0; break; }
+    case 'TOF': { const t=rt.T[el.tag]; if(!t) break; t.pre=+el.pre||0; t.en=pow?1:0;
+      if(pow){ t.acc=0; t.dn=1; } else if(t.dn){ t.acc=+(t.acc+dt).toFixed(4); if(t.acc>=t.pre){ t.dn=0; t.acc=t.pre; } } break; }
+    case 'CTU': { const c=rt.C[el.tag]; if(!c) break; c.pre=+el.pre||0; if(pow&&!c.prev) c.acc++; c.prev=pow?1:0; c.dn=c.acc>=c.pre?1:0; break; }
+    case 'RES': { if(!pow) break; const t=rt.T[el.tag]; if(t){t.acc=0;t.dn=0} const c=rt.C[el.tag]; if(c){c.acc=0;c.dn=0} break; }
+  }
+}
+function evalRung(rg,ri,rt,dt){
+  const Rn=rg.rows, node=[], cond=[];
+  for(let r=0;r<Rn;r++){ node.push(Array(7).fill(false)); cond.push(Array(6).fill(false)); node[r][0]=true; }
+  for(let c=0;c<COLS;c++){
+    for(let r=0;r<Rn;r++){ const k=conducts(rg.cells[r][c],r,rt,ri+':'+r+':'+c); cond[r][c]=k; node[r][c+1]=node[r][c]&&k; }
+    const b=c+1; let r=0;
+    while(r<Rn){ let r2=r; while(r2<Rn-1&&rg.links[r2][b]) r2++;
+      if(r2>r){ let any=false; for(let k=r;k<=r2;k++) any=any||node[k][b]; for(let k=r;k<=r2;k++) node[k][b]=any; }
+      r=r2+1; }
+  }
+  for(let r=0;r<Rn;r++){ const el=rg.cells[r][OUT]; if(el) execOut(el,node[r][OUT],rt,dt); }
+  return {node,cond,rows:Rn};
+}
+
+/* ================= PLANT ================= */
+function newPlant(init){ return Object.assign({L1:30,L2:20,hv1:0,hv2:0,start:0,stop:0,auto:0,estop:0,reset:0,over1:0,over2:0,dry:0,f1:0,f2:0,fh1:0,fh2:0},clone(init||{})); }
+function readInputs(p,rt){
+  const I=rt.I; I.START_PB=p.start?1:0; I.STOP_PB=p.stop?1:0; I.AUTO_SW=p.auto?1:0; I.ESTOP_OK=p.estop?0:1;
+  I.T1_LOW=p.L1>=20?1:0; I.T1_HIGH=p.L1>=80?1:0; I.T2_LOW=p.L2>=20?1:0; I.T2_HIGH=p.L2>=80?1:0; I.RESET_PB=p.reset?1:0;
+  rt.AI.LT1=Math.round(p.L1*10)/10; rt.AI.LT2=Math.round(p.L2*10)/10;
+}
+function scan(prog,rt,p,dt,atk){
+  readInputs(p,rt);
+  if(atk) atk(rt,p);
+  for(let i=0;i<prog.rungs.length;i++) rt.vis[i]=evalRung(prog.rungs[i],i,rt,dt);
+  rt.vis.length=prog.rungs.length; rt.scan++;
+}
+function plantStep(p,rt,dt){
+  const Q=rt.Q;
+  p.f1=Q.PUMP1?1:0; if(Q.PUMP1) p.L1+=8*dt;
+  p.f2=0; if(Q.PUMP2){ if(p.L1>1){ const m=Math.min(6*dt,p.L1); p.L1-=m; p.L2+=m; p.f2=1; } else p.dry=1; }
+  p.fh1=0; if(p.hv1&&p.L1>0){ p.L1=Math.max(0,p.L1-4*dt); p.fh1=1; }
+  p.fh2=0; if(p.hv2&&p.L2>0){ p.L2=Math.max(0,p.L2-3*dt); p.fh2=1; }
+  if(p.L1>100){ p.L1=100; p.over1=1; } if(p.L2>100){ p.L2=100; p.over2=1; }
+}
+
+/* ================= TEST HARNESS ================= */
+function runTest(task,program){
+  const pr=clone(program), p=newPlant(task.init), rt=newRuntime(); const log=[], invs=[]; let t=0;
+  const tick=()=>{ scan(pr,rt,p,DT,task.attack); plantStep(p,rt,DT); t+=DT; for(const v of invs){ if(!v.fn()) throw {fail:v.msg,hint:v.hint}; } };
+  const h={p,rt,get t(){return t},
+    set(o){Object.assign(p,o)},
+    run(s){ const n=Math.round(s/DT); for(let i=0;i<n;i++) tick(); },
+    until(fn,max){ const t0=t, n=Math.round(max/DT); for(let i=0;i<n;i++){ if(fn()) return t-t0; tick(); } return fn()?t-t0:null; },
+    pulse(b,s=.3){ p[b]=1; h.run(s); p[b]=0; },
+    q:tag=>!!rt.Q[tag],
+    check(c,msg,hint){ if(c) log.push({ok:1,msg}); else throw {fail:msg,hint}; },
+    inv(fn,msg,hint){ invs.push({fn,msg,hint}); }
+  };
+  try{ task.test(h); return {pass:true,log}; }
+  catch(e){ if(e&&e.fail!==undefined){ log.push({ok:0,msg:e.fail,hint:e.hint}); return {pass:false,log}; } console.error(e); log.push({ok:0,msg:'The test crashed: '+e}); return {pass:false,log}; }
+}
+
+/* ================= STATE ================= */
+const KEY='ladderlab-water-v1';
+let store={done:{},progs:{},task:'t1'};
+try{ const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&typeof s==='object') store=Object.assign(store,s); }catch(e){}
+function persist(){ store.progs[task.id]=prog; store.task=task.id; try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){} }
+
+/* theme toggle */
+(function(){
+  const root=document.documentElement, btn=document.getElementById('themeTog'),
+        ico=document.getElementById('themeIco'), lbl=document.getElementById('themeLbl');
+  const sysDark=()=>matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark=()=>{const t=root.getAttribute('data-theme'); return t?t==='dark':sysDark();};
+  function paint(){ const d=isDark(); ico.textContent=d?'☀️':'🌙'; lbl.textContent=d?'Light':'Dark'; }
+  btn.addEventListener('click',()=>{
+    const next=isDark()?'light':'dark';
+    root.setAttribute('data-theme',next);
+    try{localStorage.setItem('ll_theme',next)}catch(e){}
+    paint();
+  });
+  paint();
+})();
+
+let task=TASK_BY[store.task]||TASKS[0];
+let prog=normalize(clone(store.progs[task.id]))||{rungs:starterOf(task)};
+let rt=newRuntime(), plant=newPlant(task.init);
+let running=false, speed=1, acc=0, lastTs=0, lastLadder=0;
+let tool='select', selected=null, hintsShown=0, lastResult=null, armed=null;
+let tutStep=0, tutOpen=!!(TUT[task.id]&&TUT[task.id].open);
+const undoStack=[];
+const lastTag={contact:'START_PB',coil:'PUMP1'};
+const pressScan={}, pendingRelease={};
+
+function pushUndo(){ undoStack.push(JSON.stringify(prog)); if(undoStack.length>60) undoStack.shift(); }
+function undo(){ if(!undoStack.length){toast('Nothing to undo');return} prog=JSON.parse(undoStack.pop()); selected=null; edited(); }
+function edited(){ renderLadder(); renderProps(); validate(); persist(); }
+let toastT; function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2600); }
+
+/* ================= LADDER RENDER ================= */
+const X0=16, CW=94, CH=66, WY=36, W=X0*2+7*CW, XR=X0+7*CW;
+const ln=(x1,y1,x2,y2,on,cls='w')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}${on?' on':''}"/>`;
+function tagLabel(tag,cx,y){ const a=ADDR[tag]; return `<text x="${cx}" y="${y-21}" class="tag">${esc(tag)}</text>`+(a&&/^[IQ]/.test(a)?`<text x="${cx}" y="${y+27}" class="addr">${a}</text>`:''); }
+function fmtPre(el){ return el.t==='CTU'? String(el.pre) : (+el.pre).toFixed(1)+' s'; }
+function cellSVG(el,r,c,vis,rg,rtx=rt){
+  const x=X0+c*CW, y=r*CH+WY, cx=x+CW/2;
+  if(c<OUT){
+    const pin=vis?vis.node[r][c]:false, pout=vis?vis.node[r][c+1]:false, cd=vis?vis.cond[r][c]:false;
+    if(!el){ return r===0? ln(x,y,x+CW,y,pin) : ''; }
+    if(el.t==='WIRE') return ln(x,y,x+CW,y,pin);
+    if(el.t==='CMP'){
+      const on=vis&&cd;
+      return ln(x,y,cx-36,y,pin)+ln(cx+36,y,x+CW,y,pout)+`<rect x="${cx-36}" y="${y-14}" width="72" height="28" rx="2" class="box${on?' on':''}"/>`+
+        `<text x="${cx}" y="${y+4}" class="bl" style="font-weight:600">${esc(el.a)} ${esc(el.op)} ${esc(el.b)}</text><text x="${cx}" y="${y-21}" class="addr">CMP</text>`;
+    }
+    const on=vis&&cd; const sc='sym'+(on?' on':'');
+    let s=ln(x,y,cx-9,y,pin)+ln(cx+9,y,x+CW,y,pout);
+    if(on) s+=`<rect x="${cx-9}" y="${y-13}" width="18" height="26" class="cfill"/>`;
+    s+=`<line x1="${cx-9}" y1="${y-13}" x2="${cx-9}" y2="${y+13}" class="${sc}"/><line x1="${cx+9}" y1="${y-13}" x2="${cx+9}" y2="${y+13}" class="${sc}"/>`;
+    if(el.t==='NC') s+=`<line x1="${cx-13}" y1="${y+12}" x2="${cx+13}" y2="${y-12}" class="${sc}"/>`;
+    if(el.t==='P'||el.t==='N') s+=`<text x="${cx}" y="${y+4}" class="symt">${el.t}</text>`;
+    return s+tagLabel(el.tag,cx,y);
+  }
+  // output column
+  const pin=vis?vis.node[r][OUT]:false;
+  if(!el){ return r===0? `<line x1="${x+10}" y1="${y}" x2="${XR-10}" y2="${y}" class="ph"/>` : ''; }
+  if(el.t==='COIL'||el.t==='SET'||el.t==='RST'){
+    const on=pin, sc='sym'+(on?' on':'');
+    let s=ln(x,y,cx-12,y,pin)+ln(cx+12,y,XR,y,pin);
+    if(on) s+=`<circle cx="${cx}" cy="${y}" r="12" class="cfill"/>`;
+    s+=`<path d="M${cx-5},${y-13} Q${cx-15},${y} ${cx-5},${y+13}" class="${sc}"/><path d="M${cx+5},${y-13} Q${cx+15},${y} ${cx+5},${y+13}" class="${sc}"/>`;
+    if(el.t!=='COIL') s+=`<text x="${cx}" y="${y+4}" class="symt">${el.t==='SET'?'S':'R'}</text>`;
+    return s+tagLabel(el.tag,cx,y);
+  }
+  const bw=78,bh=46,bx=cx-bw/2,top=y-bh/2;
+  let s=ln(x,y,bx,y,pin)+ln(bx+bw,y,XR,y,false)+`<rect x="${bx}" y="${top}" width="${bw}" height="${bh}" rx="3" class="box${pin?' on':''}"/>`+
+    `<text x="${cx}" y="${top+13}" class="bt">${el.t}</text>`;
+  if(el.t==='RES'){ s+=`<text x="${cx}" y="${top+29}" class="bl">${esc(el.tag)}</text>`; return s; }
+  const st=(el.t==='CTU'?rtx.C:rtx.T)[el.tag]||{acc:0,dn:0};
+  const accTxt=el.t==='CTU'? `${st.acc}/${el.pre}` : `${(+st.acc).toFixed(1)}/${(+el.pre).toFixed(1)}s`;
+  s+=`<text x="${cx}" y="${top+26}" class="bl">${esc(el.tag)} · ${vis||rt.scan?accTxt:fmtPre(el)}</text>`;
+  const fr=Math.max(0,Math.min(1,el.pre>0?st.acc/el.pre:0));
+  s+=`<rect x="${bx+7}" y="${top+33}" width="${bw-14}" height="5" class="bar"/><rect x="${bx+7}" y="${top+33}" width="${(bw-14)*fr}" height="5" class="barf${st.dn?' dn':''}"/>`;
+  return s;
+}
+function rungInner(rg,ri){
+  let vis=rt.vis[ri]; if(!vis||vis.rows!==rg.rows) vis=null;
+  const H=rg.rows*CH+6, online=running||rt.scan>0;
+  let s='';
+  for(let r=0;r<rg.rows;r++) for(let c=0;c<7;c++) s+=`<rect class="hit" x="${X0+c*CW}" y="${r*CH}" width="${CW}" height="${CH}"/>`;
+  s+=ln(X0,4,X0,H-4,online,'rail')+ln(XR,4,XR,H-4,false,'rail');
+  for(let r=1;r<rg.rows;r++) for(let b=1;b<=6;b++) s+=`<circle class="dot" cx="${X0+b*CW}" cy="${r*CH+WY}" r="1.8"/>`;
+  for(let r=0;r<rg.rows;r++) for(let c=0;c<7;c++) s+=cellSVG(rg.cells[r][c],r,c,vis,rg);
+  for(let r=0;r<rg.rows-1;r++) for(let b=1;b<=6;b++) if(rg.links[r][b]){ const x=X0+b*CW; s+=ln(x,r*CH+WY,x,(r+1)*CH+WY,vis&&vis.node[r][b]); }
+  if(selected&&selected.ri===ri) s+=`<rect class="selr" x="${X0+selected.c*CW+3}" y="${selected.r*CH+3}" width="${CW-6}" height="${CH-6}" rx="3"/>`;
+  return s;
+}
+function renderLadder(){
+  const lk=task.locked||0;
+  $('#ladder').innerHTML=prog.rungs.map((rg,ri)=>{
+    const isL=ri<lk;
+    const ctrls=isL? `<span class="lockbadge">🔒 plant program</span>`
+      : `<div class="rung-btns">
+          <button data-act="addrow" data-ri="${ri}" ${rg.rows>=MAXROWS?'disabled':''} title="Add a parallel row (OR branch)">+ row</button>
+          <button data-act="delrow" data-ri="${ri}" ${rg.rows<2?'disabled':''} title="Remove the bottom row">− row</button>
+          <button data-act="up" data-ri="${ri}" ${ri<=lk?'disabled':''} title="Move rung up">↑</button>
+          <button data-act="down" data-ri="${ri}" ${ri===prog.rungs.length-1?'disabled':''} title="Move rung down">↓</button>
+          <button data-act="delrung" data-ri="${ri}" title="Delete rung">✕</button>
+        </div>`;
+    return `
+    <div class="rung${isL?' locked':''}">
+      <div class="rung-head">
+        <span class="rn">${String(ri+1).padStart(3,'0')}</span>
+        <input class="cmt" id="cmt-${ri}" data-ri="${ri}" value="${esc(rg.comment)}" placeholder="Rung comment" aria-label="Comment for rung ${ri+1}" ${isL?'readonly tabindex="-1"':''}>
+        ${ctrls}
+      </div>
+      <svg class="rsvg" id="rsvg-${ri}" data-ri="${ri}" viewBox="0 0 ${W} ${rg.rows*CH+6}" preserveAspectRatio="xMinYMin meet">${rungInner(rg,ri)}</svg>
+    </div>`;}).join('')+`<button class="addrung" data-act="addrung">+ Add rung</button>`;
+}
+function demoSVG(rg,state){
+  const rx=newRuntime(); const s=state||{};
+  for(const k in s){ if(k in rx.I) rx.I[k]=s[k]; else if(k in rx.Q) rx.Q[k]=s[k]; else if(k in rx.M) rx.M[k]=s[k];
+    else if(k==='LT1'||k==='LT2') rx.AI[k]=s[k]; else if(rx.T[k]) rx.T[k].dn=s[k]; else if(rx.C[k]) rx.C[k].dn=s[k]; }
+  if(!('ESTOP_OK' in s)) rx.I.ESTOP_OK=1;
+  const vis=evalRung(rg,0,rx,0), H=rg.rows*CH+6;
+  let o=ln(X0,4,X0,H-4,true,'rail')+ln(XR,4,XR,H-4,false,'rail');
+  for(let r=0;r<rg.rows;r++) for(let c=0;c<7;c++) o+=cellSVG(rg.cells[r][c],r,c,vis,rg,rx);
+  for(let r=0;r<rg.rows-1;r++) for(let b=1;b<=6;b++) if(rg.links[r][b]){ const x=X0+b*CW; o+=ln(x,r*CH+WY,x,(r+1)*CH+WY,vis.node[r][b]); }
+  return `<svg class="rsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMin meet" role="img" aria-label="Example rung">${o}</svg>`;
+}
+function updatePower(){ prog.rungs.forEach((rg,ri)=>{ const s=document.getElementById('rsvg-'+ri); if(s) s.innerHTML=rungInner(rg,ri); }); }
+
+/* ================= PALETTE / PROPS ================= */
+const ic={
+  select:'<path d="M12 3 L12 17 L15.5 13.5 L18 18.5 L20 17.5 L17.5 12.6 L22 12.6 Z" style="fill:currentColor"/>',
+  NO:'<line x1="0" y1="10" x2="12" y2="10"/><line x1="12" y1="3" x2="12" y2="17"/><line x1="22" y1="3" x2="22" y2="17"/><line x1="22" y1="10" x2="34" y2="10"/>',
+  NC:'<line x1="0" y1="10" x2="12" y2="10"/><line x1="12" y1="3" x2="12" y2="17"/><line x1="22" y1="3" x2="22" y2="17"/><line x1="22" y1="10" x2="34" y2="10"/><line x1="9" y1="17" x2="25" y2="3"/>',
+  P:'<line x1="0" y1="10" x2="12" y2="10"/><line x1="12" y1="3" x2="12" y2="17"/><line x1="22" y1="3" x2="22" y2="17"/><line x1="22" y1="10" x2="34" y2="10"/><text x="14.5" y="13">P</text>',
+  N:'<line x1="0" y1="10" x2="12" y2="10"/><line x1="12" y1="3" x2="12" y2="17"/><line x1="22" y1="3" x2="22" y2="17"/><line x1="22" y1="10" x2="34" y2="10"/><text x="14.5" y="13">N</text>',
+  CMP:'<rect x="4" y="3" width="26" height="14"/><text x="8" y="13">&lt;&gt;</text>',
+  WIRE:'<line x1="0" y1="10" x2="34" y2="10"/>',
+  BRANCH:'<line x1="0" y1="5" x2="34" y2="5"/><line x1="0" y1="16" x2="34" y2="16"/><line x1="6" y1="5" x2="6" y2="16"/><line x1="28" y1="5" x2="28" y2="16"/>',
+  COIL:'<line x1="0" y1="10" x2="10" y2="10"/><path d="M14 3 Q8 10 14 17"/><path d="M20 3 Q26 10 20 17"/><line x1="24" y1="10" x2="34" y2="10"/>',
+  SET:'<path d="M12 3 Q6 10 12 17"/><path d="M22 3 Q28 10 22 17"/><text x="14.5" y="13">S</text>',
+  RST:'<path d="M12 3 Q6 10 12 17"/><path d="M22 3 Q28 10 22 17"/><text x="14.5" y="13">R</text>',
+  TON:'<rect x="3" y="2" width="28" height="16"/><text x="7" y="13">TON</text>',
+  TOF:'<rect x="3" y="2" width="28" height="16"/><text x="7" y="13">TOF</text>',
+  CTU:'<rect x="3" y="2" width="28" height="16"/><text x="7" y="13">CTU</text>',
+  RES:'<rect x="3" y="2" width="28" height="16"/><text x="7" y="13">RES</text>',
+  erase:'<path d="M8 15 L18 4 L27 12 L20 18 L11 18 Z"/><line x1="13" y1="10" x2="22" y2="17"/>',
+};
+const TOOLS=[
+  [['select','Select'],['erase','Erase']],
+  [['NO','NO'],['NC','NC'],['P','Rise'],['N','Fall'],['CMP','Compare']],
+  [['WIRE','Wire'],['BRANCH','Branch']],
+  [['COIL','Coil'],['SET','Set'],['RST','Reset'],['TON','TON'],['TOF','TOF'],['CTU','CTU'],['RES','RES']],
+];
+const HELP={
+  select:'Click an element to change its tag or preset. Delete removes it.',
+  erase:'Click a cell to clear it.',
+  NO:'Normally Open contact. Passes power when its bit is 1.',
+  NC:'Normally Closed contact. Passes power when its bit is 0.',
+  P:'Rising edge. Passes power for one scan when its bit goes 0 → 1.',
+  N:'Falling edge. Passes power for one scan when its bit goes 1 → 0.',
+  CMP:'Compare. Passes power while an analog comparison is true, e.g. LT1 < 40.',
+  WIRE:'Horizontal wire. Bridges an empty cell in a lower row. Click again to remove.',
+  BRANCH:'Vertical link (OR). Click near the left or right edge of a cell to connect that spot to the row above. Click again to remove.',
+  COIL:'Output coil. Writes 1 while the rung has power, 0 when it does not.',
+  SET:'Set (latch). Writes 1 when powered and stays 1 until a Reset.',
+  RST:'Reset (unlatch). Writes 0 when powered.',
+  TON:'On-delay timer. Its done bit (T0…) turns on after the rung has been powered for the preset time.',
+  TOF:'Off-delay timer. Done bit is on while powered and stays on for the preset after power drops.',
+  CTU:'Count up. Adds 1 on each off → on change of rung power. Done bit (C0…) is on when count ≥ preset.',
+  RES:'Resets a timer or counter to 0 while powered.',
+};
+function renderPalette(){
+  $('#palette').innerHTML=TOOLS.map(g=>`<div class="grp">${g.map(([k,l])=>`<button class="tool${tool===k?' on':''}" data-tool="${k}" title="${esc(HELP[k])}" aria-pressed="${tool===k}"><svg viewBox="0 0 34 20" aria-hidden="true">${ic[k]}</svg><span>${l}</span></button>`).join('')}</div>`).join('');
+}
+const cellAt=s=>s&&prog.rungs[s.ri]&&prog.rungs[s.ri].cells[s.r]?prog.rungs[s.ri].cells[s.r][s.c]:null;
+function opts(list,val){ return list.map(t=>`<option value="${t}"${t===val?' selected':''}>${t}${ADDR[t]&&/^[IQ]/.test(ADDR[t])?'  ('+ADDR[t]+')':''}</option>`).join(''); }
+function tagOptions(type,val){
+  if(['NO','NC','P','N'].includes(type)) return `<optgroup label="Inputs">${opts(INPUTS.map(i=>i.tag),val)}</optgroup><optgroup label="Outputs">${opts(OUTPUTS.map(o=>o.tag),val)}</optgroup><optgroup label="Memory">${opts(MEMS,val)}</optgroup><optgroup label="Timer done">${opts(TIMERS,val)}</optgroup><optgroup label="Counter done">${opts(COUNTERS,val)}</optgroup>`;
+  if(['COIL','SET','RST'].includes(type)) return `<optgroup label="Outputs">${opts(OUTPUTS.map(o=>o.tag),val)}</optgroup><optgroup label="Memory">${opts(MEMS,val)}</optgroup>`;
+  if(type==='TON'||type==='TOF') return opts(TIMERS,val);
+  if(type==='CTU') return opts(COUNTERS,val);
+  if(type==='RES') return `<optgroup label="Timers">${opts(TIMERS,val)}</optgroup><optgroup label="Counters">${opts(COUNTERS,val)}</optgroup>`;
+  return '';
+}
+const NAMES={NO:'NO contact',NC:'NC contact',P:'Rising edge',N:'Falling edge',CMP:'Compare',WIRE:'Wire',COIL:'Coil',SET:'Set coil',RST:'Reset coil',TON:'TON timer',TOF:'TOF timer',CTU:'CTU counter',RES:'RES'};
+function renderProps(){
+  const el=cellAt(selected), P=$('#props');
+  if(!el||el.t==='WIRE'){ P.innerHTML=`<span class="ptype">${tool==='select'?'Select':NAMES[tool]||(tool==='BRANCH'?'Branch':'Erase')}</span><span class="help">${esc(HELP[tool]||'')}</span>`; return; }
+  let h=`<span class="ptype">${NAMES[el.t]}</span>`;
+  if(el.t==='CMP'){
+    h+=`<label>value <select id="p-a">${opts(ANALOG,el.a)}</select></label>
+        <label>op <select id="p-op">${['<','<=','>','>=','=','<>'].map(o=>`<option${o===el.op?' selected':''}>${esc(o)}</option>`).join('')}</select></label>
+        <label>number <input id="p-b" type="number" step="any" value="${esc(el.b)}"></label>`;
+  } else {
+    h+=`<label>tag <select id="p-tag">${tagOptions(el.t,el.tag)}</select></label>`;
+    if(el.t==='TON'||el.t==='TOF') h+=`<label>preset (s) <input id="p-pre" type="number" min="0" step="0.1" value="${esc(el.pre)}"></label>`;
+    if(el.t==='CTU') h+=`<label>preset <input id="p-pre" type="number" min="1" step="1" value="${esc(el.pre)}"></label>`;
+  }
+  const info=[...INPUTS,...OUTPUTS].find(x=>x.tag===el.tag);
+  h+=`<button class="btn" id="p-del" style="margin-left:auto">Delete</button>`;
+  if(info) h+=`<span class="help" style="width:100%;font-size:.8rem">${esc(info.tag)} (${info.addr}): ${esc(info.d)}</span>`;
+  P.innerHTML=h;
+}
+function newEl(t){
+  if(['NO','NC','P','N'].includes(t)) return {t,tag:lastTag.contact};
+  if(t==='CMP') return {t,a:'LT1',op:'<',b:40};
+  if(['COIL','SET','RST'].includes(t)) return {t,tag:lastTag.coil};
+  const used=new Set(); prog.rungs.forEach(rg=>rg.cells.forEach(row=>{const e=row[OUT]; if(e&&['TON','TOF','CTU'].includes(e.t)) used.add(e.tag)}));
+  if(t==='TON'||t==='TOF') return {t,tag:TIMERS.find(x=>!used.has(x))||'T0',pre:3};
+  if(t==='CTU') return {t,tag:COUNTERS.find(x=>!used.has(x))||'C0',pre:3};
+  if(t==='RES') return {t,tag:'C0'};
+}
+
+/* ================= EDITOR EVENTS ================= */
+$('#palette').addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; tool=b.dataset.tool; if(tool!=='select') selected=null; renderPalette(); renderProps(); updatePower(); });
+$('#ladder').addEventListener('pointerdown',e=>{
+  const svg=e.target.closest('svg.rsvg'); if(!svg) return;
+  const ri=+svg.dataset.ri, rg=prog.rungs[ri]; const m=svg.getScreenCTM(); if(!m) return;
+  const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
+  const r=Math.max(0,Math.min(rg.rows-1,Math.floor(pt.y/CH))); let c=Math.floor((pt.x-X0)/CW); if(c<0||c>6) return;
+  const lx=pt.x-X0-c*CW;
+  handleCell(ri,r,c,lx);
+});
+function handleCell(ri,r,c,lx){
+  if(ri<(task.locked||0)){ toast('This rung is part of the locked plant program. Add your defence in a new rung below the lock.'); return; }
+  const rg=prog.rungs[ri];
+  if(tool==='select'){ selected=rg.cells[r][c]?{ri,r,c}:null; renderProps(); updatePower(); return; }
+  if(tool==='erase'){ if(!rg.cells[r][c]) return; pushUndo(); rg.cells[r][c]=null; if(selected&&selected.ri===ri&&selected.r===r&&selected.c===c) selected=null; edited(); return; }
+  if(tool==='BRANCH'){
+    if(rg.rows<2){ toast('Click "+ row" on this rung first. A branch joins two rows.'); return; }
+    const b=lx<CW/2?c:c+1, top=r===0?0:r-1;
+    if(b<1||b>6){ toast('Branches join between cells. The left rail already feeds every row.'); return; }
+    pushUndo(); rg.links[top][b]=!rg.links[top][b]; edited(); return;
+  }
+  if(tool==='WIRE'){
+    if(c===OUT){ toast('Wires go in the logic area, not the output column.'); return; }
+    pushUndo(); rg.cells[r][c]=rg.cells[r][c]&&rg.cells[r][c].t==='WIRE'?null:{t:'WIRE'}; edited(); return;
+  }
+  const isOut=OUT_T.includes(tool);
+  if(isOut) c=OUT; else if(c===OUT){ toast('Contacts go in the logic area. Coils, timers and counters sit in the right-hand column.'); return; }
+  pushUndo(); rg.cells[r][c]=newEl(tool); selected={ri,r,c}; edited();
+}
+$('#ladder').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]'); if(!b) return; const ri=+b.dataset.ri, a=b.dataset.act;
+  if(a!=='addrung'&&ri<(task.locked||0)){ toast('Locked plant program — this rung can\'t be changed.'); return; }
+  pushUndo();
+  if(a==='addrung') prog.rungs.push(emptyRung(''));
+  else { const rg=prog.rungs[ri];
+    if(a==='addrow'&&rg.rows<MAXROWS){ rg.rows++; rg.cells.push(Array(7).fill(null)); rg.links.push(Array(7).fill(false)); }
+    if(a==='delrow'&&rg.rows>1){ rg.rows--; rg.cells.pop(); rg.links.pop(); rg.links[rg.rows-1]=Array(7).fill(false); }
+    if(a==='up'&&ri>0) [prog.rungs[ri-1],prog.rungs[ri]]=[prog.rungs[ri],prog.rungs[ri-1]];
+    if(a==='down'&&ri<prog.rungs.length-1) [prog.rungs[ri+1],prog.rungs[ri]]=[prog.rungs[ri],prog.rungs[ri+1]];
+    if(a==='delrung'){ prog.rungs.splice(ri,1); if(!prog.rungs.length) prog.rungs.push(emptyRung('')); }
+  }
+  selected=null; rt.vis=[]; edited();
+});
+$('#ladder').addEventListener('input',e=>{ if(e.target.classList.contains('cmt')){ prog.rungs[+e.target.dataset.ri].comment=e.target.value; persist(); } });
+$('#props').addEventListener('change',e=>{
+  const el=cellAt(selected); if(!el) return; pushUndo(); const id=e.target.id, v=e.target.value;
+  if(id==='p-tag'){ el.tag=v; if(['NO','NC','P','N'].includes(el.t)) lastTag.contact=v; if(['COIL','SET','RST'].includes(el.t)) lastTag.coil=v; }
+  if(id==='p-pre') el.pre=Math.max(el.t==='CTU'?1:0,el.t==='CTU'?Math.round(+v||1):(+v||0));
+  if(id==='p-a') el.a=v; if(id==='p-op') el.op=v; if(id==='p-b') el.b=+v||0;
+  renderLadder(); validate(); persist(); renderProps();
+});
+$('#props').addEventListener('click',e=>{ if(e.target.id==='p-del'){ deleteSelected(); } });
+function deleteSelected(){ if(!cellAt(selected)) return; pushUndo(); prog.rungs[selected.ri].cells[selected.r][selected.c]=null; selected=null; edited(); }
+
+function validate(){
+  const w=[], coils={}, tim={}, cnt={};
+  prog.rungs.forEach((rg,ri)=>{
+    let any=false, out=false;
+    rg.cells.forEach(row=>row.forEach((el,c)=>{ if(!el||el.t==='WIRE') return; any=true; if(c===OUT){ out=true;
+      if(el.t==='COIL') (coils[el.tag]=coils[el.tag]||[]).push(ri+1);
+      if(el.t==='TON'||el.t==='TOF') (tim[el.tag]=tim[el.tag]||[]).push(ri+1);
+      if(el.t==='CTU') (cnt[el.tag]=cnt[el.tag]||[]).push(ri+1); } }));
+    if(any&&!out) w.push(`Rung ${String(ri+1).padStart(3,'0')} has no output in the right-hand column, so it does nothing.`);
+  });
+  const fmt=a=>a.map(n=>String(n).padStart(3,'0')).join(', ');
+  for(const k in coils) if(coils[k].length>1) w.push(`${k} has a coil in rungs ${fmt(coils[k])}. Only the last one counts (double coil). Use parallel branches in one rung instead.`);
+  for(const k in tim) if(tim[k].length>1) w.push(`Timer ${k} is used by more than one timer box (rungs ${fmt(tim[k])}).`);
+  for(const k in cnt) if(cnt[k].length>1) w.push(`Counter ${k} is used by more than one CTU (rungs ${fmt(cnt[k])}).`);
+  $('#warnings').innerHTML=w.map(x=>`<div>${esc(x)}</div>`).join('');
+}
+
+/* ================= TASK UI ================= */
+function renderTasks(){
+  let gi=0; $('#tasks').innerHTML=TASKS.map(t=>{ const n=t.id==='sb'?'∞':t.def?('D'+t.id.slice(1)):String(++gi).padStart(2,'0'); return `<button class="tchip${t.id===task.id?' cur':''}${store.done[t.id]?' done':''}" data-task="${t.id}"><span class="n">${n}</span>${esc(t.short)}</button>`; }).join('');
+}
+const MEMINFO={'M0.5':'TRIP_P1 — set to 1 to stop pump P-101 (safety interlock in the locked program)','M0.4':'TRIP_P2 — set to 1 to stop pump P-102 (safety interlock in the locked program)','M0.7':'SYSTEM_OK flag — COMPROMISED: the attacker holds it at 1. Do not rely on it.'};
+function renderTaskCard(){
+  const t=task, graded=!!t.test;
+  const series=t.def?TASKS.filter(x=>x.def):TASKS.filter(x=>x.test&&!x.def), pos=series.indexOf(t)+1;
+  const eyebrow=t.def?`Red-team drill ${pos} of ${series.length} · defence`:graded?`Task ${pos} of ${series.length}`:'Sandbox';
+  const ioChip=tag=>{ const info=[...INPUTS,...OUTPUTS].find(x=>x.tag===tag); const d=info?info.d:MEMINFO[tag]||''; return `<span class="chip" title="${esc(d)}">${esc(tag)}${info?` <em>${info.addr}</em>`:''}</span>`; };
+  let h=`<div class="task-h"><span class="eyebrow">${eyebrow} · ${esc(t.topic)}</span><h2>${esc(t.short)}</h2></div>
+    <p class="brief">${t.brief}</p>`;
+  if(t.goals.length) h+=`<ul class="goals">${t.goals.map(g=>`<li>${esc(g)}</li>`).join('')}</ul>`;
+  if(t.io.length) h+=`<div class="chips">${t.io.map(ioChip).join('')}</div>`;
+  if(t.concept) h+=`<details class="concept"${(t.def||pos<=3)?' open':''}><summary>Concept</summary><p>${t.concept}</p></details>`;
+  const tu=TUT[t.id];
+  if(tu){ const n=tu.steps.length, st=tu.steps[Math.min(tutStep,n-1)];
+    h+=`<details class="tut"${tutOpen?' open':''}><summary>${esc(tu.title)}<span>${n} steps${tu.optional?' · optional':''}</span></summary><div class="tut-b">
+      <div class="tut-step">Step ${tutStep+1} of ${n}</div><h3>${esc(st.title)}</h3><p>${st.text}</p>`;
+    if(st.list) h+=`<ol>${st.list.map(x=>`<li>${x}</li>`).join('')}</ol>`;
+    (st.rungs||[]).forEach(rg=>{ h+=`<div class="demo">${rg.comment?`<div class="demo-c">${esc(rg.comment)}</div>`:''}${demoSVG(rg,st.state)}</div>`; });
+    if(st.caption) h+=`<p class="cap">${st.caption}</p>`;
+    h+=`<div class="tut-nav"><button class="btn" id="tut-prev" ${tutStep===0?'disabled':''}>← Back</button><button class="btn" id="tut-next" ${tutStep>=n-1?'disabled':''}>Next →</button>${st.try?`<button class="btn" id="tut-try">Try it in the editor</button>`:''}</div></div></details>`;
+  }
+  if(hintsShown) h+=`<div class="hints">${t.hints.slice(0,hintsShown).map((x,k)=>`<div class="hint"><b>Hint ${k+1}.</b> ${x}</div>`).join('')}</div>`;
+  h+=`<div class="actions">`;
+  if(graded) h+=`<button class="btn primary" id="a-check">Check my program</button>`;
+  if(t.hints.length) h+=`<button class="btn" id="a-hint" ${hintsShown>=t.hints.length?'disabled':''}>${hintsShown?'Next hint':'Show a hint'} (${hintsShown}/${t.hints.length})</button>`;
+  h+=`<button class="btn${armed==='starter'?' danger':''}" id="a-starter">${armed==='starter'?'Click again to replace your program':'Start over'}</button>`;
+  if(SOL[t.id]) h+=`<button class="btn${armed==='sol'?' danger':''}" id="a-sol">${armed==='sol'?'Click again to load the solution':'Show solution'}</button>`;
+  h+=`</div><div class="results" id="results">${lastResult?renderResult(lastResult):''}</div>`;
+  $('#taskCard').innerHTML=h;
+}
+function renderResult(res){
+  const nxt=TASKS[TASKS.indexOf(task)+1];
+  let h=`<div class="res-h ${res.pass?'pass':'fail'}">${res.pass?'Task passed':'Not yet'}${res.pass&&nxt?` <button class="btn" id="a-next" style="margin-left:10px">Next: ${esc(nxt.short)} →</button>`:''}</div>`;
+  h+=res.log.map(l=>`<div class="res ${l.ok?'ok':'bad'}"><span class="mk">${l.ok?'✓':'✗'}</span><span>${esc(l.msg)}${!l.ok&&l.hint?`<span class="hint2">${esc(l.hint)}</span>`:''}</span></div>`).join('');
+  return h;
+}
+$('#taskCard').addEventListener('click',e=>{
+  const id=e.target.id;
+  if(id==='a-check'){ lastResult=runTest(task,prog); if(lastResult.pass){ store.done[task.id]=1; persist(); renderTasks(); } armed=null; renderTaskCard(); }
+  if(id==='a-hint'){ hintsShown=Math.min(task.hints.length,hintsShown+1); renderTaskCard(); }
+  if(id==='a-starter'){ if(armed!=='starter'){armed='starter'; renderTaskCard(); return;} pushUndo(); prog={rungs:starterOf(task)}; armed=null; lastResult=null; resetPlant(); edited(); renderTaskCard(); toast('Program reset to the task starter. Ctrl+Z brings yours back.'); }
+  if(id==='a-sol'){ if(armed!=='sol'){armed='sol'; renderTaskCard(); return;} pushUndo(); prog={rungs:clone(SOL[task.id])}; armed=null; lastResult=null; resetPlant(); edited(); renderTaskCard(); toast('Solution loaded. Ctrl+Z brings your program back.'); }
+  if(id==='a-next'){ const n=TASKS[TASKS.indexOf(task)+1]; if(n) selectTask(n.id); }
+  if(id==='tut-prev'||id==='tut-next'){ const n=TUT[task.id].steps.length; tutStep=Math.max(0,Math.min(n-1,tutStep+(id==='tut-next'?1:-1))); tutOpen=true; renderTaskCard(); }
+  if(id==='tut-try'){ const st=TUT[task.id].steps[tutStep]; pushUndo(); prog={rungs:clone(st.rungs)}; selected=null; resetPlant(); edited();
+    toast('Example loaded into the editor. Press ▶ Run and use the operator panel. Ctrl+Z brings your program back.'); }
+});
+$('#taskCard').addEventListener('toggle',e=>{ if(e.target.classList&&e.target.classList.contains('tut')) tutOpen=e.target.open; },true);
+$('#tasks').addEventListener('click',e=>{ const b=e.target.closest('[data-task]'); if(b) selectTask(b.dataset.task); });
+function selectTask(id){
+  persist(); task=TASK_BY[id]; prog=normalize(clone(store.progs[id]))||{rungs:starterOf(task)};
+  undoStack.length=0; selected=null; hintsShown=0; lastResult=null; armed=null; tutStep=0; tutOpen=!!(TUT[id]&&TUT[id].open); resetPlant();
+  renderTasks(); renderTaskCard(); renderIO(); edited();
+}
+
+/* ================= SIM CONTROLS ================= */
+function resetPlant(){ running=false; rt=newRuntime(); plant=newPlant(task.init); updateRunBtn(); updatePower(); }
+function updateRunBtn(){ const b=$('#t-run'); b.textContent=running?'❚❚ Pause':'▶ Run'; b.classList.toggle('paused',!running); const p=$('#pill'); p.textContent=running?'RUN':(rt.scan?'PAUSED':'STOP'); p.classList.toggle('run',running); }
+function setRun(v){ running=v; acc=0; updateRunBtn(); if(!v) updatePower(); }
+function oneScan(){ scan(prog,rt,plant,DT,task.attack); plantStep(plant,rt,DT); for(const k in pendingRelease){ plant[k]=0; delete pendingRelease[k]; } }
+$('#t-run').addEventListener('click',()=>setRun(!running));
+$('#t-step').addEventListener('click',()=>{ if(running) setRun(false); oneScan(); updateRunBtn(); updatePower(); });
+$('#t-reset').addEventListener('click',()=>{ resetPlant(); toast('Plant and PLC memory reset.'); });
+$('#t-undo').addEventListener('click',undo);
+$('#speed').addEventListener('click',e=>{ const b=e.target.closest('[data-s]'); if(!b) return; speed=+b.dataset.s; [...$('#speed').children].forEach(x=>x.classList.toggle('on',x===b)); });
+
+function bindMomentary(id,key){
+  const el=$(id);
+  const down=e=>{ e.preventDefault(); plant[key]=1; pressScan[key]=rt.scan; delete pendingRelease[key]; el.classList.add('pressed'); try{el.setPointerCapture(e.pointerId)}catch(_){} };
+  const up=()=>{ if(!el.classList.contains('pressed')) return; el.classList.remove('pressed'); if(running&&rt.scan===pressScan[key]) pendingRelease[key]=1; else plant[key]=0; };
+  el.addEventListener('pointerdown',down); el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up); el.addEventListener('lostpointercapture',up);
+  el.addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&!e.repeat){ e.preventDefault(); down({preventDefault(){},pointerId:0}); } });
+  el.addEventListener('keyup',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); up(); } });
+}
+bindMomentary('#b-start','start'); bindMomentary('#b-stop','stop'); bindMomentary('#b-reset','reset');
+$('#b-auto').addEventListener('click',()=>{ plant.auto=plant.auto?0:1; });
+$('#b-estop').addEventListener('click',()=>{ plant.estop=plant.estop?0:1; });
+const tglV=k=>()=>{ plant[k]=plant[k]?0:1; };
+$('#b-hv1').addEventListener('click',tglV('hv1')); $('#b-hv2').addEventListener('click',tglV('hv2'));
+['hv1','hv2'].forEach(k=>{ const g=$('#'+k); g.addEventListener('click',tglV(k)); g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); tglV(k)(); } }); });
+
+document.addEventListener('keydown',e=>{
+  const tg=e.target, typing=/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(tg.tagName)||(tg.getAttribute&&tg.getAttribute('role')==='button');
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/^(INPUT|TEXTAREA)$/.test(tg.tagName)){ e.preventDefault(); undo(); return; }
+  if(typing) return;
+  if(e.key===' '){ e.preventDefault(); setRun(!running); }
+  else if(e.key==='Delete'||e.key==='Backspace'){ if(cellAt(selected)){ e.preventDefault(); deleteSelected(); } }
+  else if(e.key==='Escape'){ tool='select'; selected=null; renderPalette(); renderProps(); updatePower(); }
+});
+
+/* ================= I/O + SCENE RENDER ================= */
+function renderIO(){
+  const rel=new Set(task.io);
+  $('#io-in').innerHTML=INPUTS.map(i=>`<div class="iorow${rel.has(i.tag)?' rel':''}" title="${esc(i.d)}"><span class="led" id="led-${i.tag}"></span><span class="t">${i.tag}</span><span class="a">${i.addr}</span></div>`).join('');
+  $('#io-out').innerHTML=OUTPUTS.map(o=>`<div class="iorow${rel.has(o.tag)?' rel':''}" title="${esc(o.d)}"><span class="led q" id="led-${o.tag}"></span><span class="t">${o.tag}</span><span class="a">${o.addr}</span></div>`).join('');
+  $('#io-mem').innerHTML=MEMS.map(m=>`<span class="mem"><span class="led" id="led-${m.replace('.','_')}"></span>${m}</span>`).join('');
+  $('#io-t').innerHTML=TIMERS.map(t=>`<div class="tc" id="tc-${t}"><b>${t}</b><span class="bar"><i></i></span><span class="v">0.0/0.0 s</span></div>`).join('');
+  $('#io-c').innerHTML=COUNTERS.map(c=>`<div class="tc" id="tc-${c}"><b>${c}</b><span class="bar"><i></i></span><span class="v">0/0</span></div>`).join('');
+}
+const tog=(id,cls,on)=>{ const e=document.getElementById(id); if(e) e.classList.toggle(cls,!!on); };
+function renderLive(){
+  const p=plant, Q=rt.Q;
+  const lv=(id,L)=>{ const e=document.getElementById(id); const hgt=186*Math.max(0,Math.min(100,L))/100; e.setAttribute('height',hgt.toFixed(1)); e.setAttribute('y',(248-hgt).toFixed(1)); };
+  lv('t1w',p.L1); document.getElementById('t2w').setAttribute('height',(136*Math.min(100,p.L2)/100).toFixed(1)); document.getElementById('t2w').setAttribute('y',(248-136*Math.min(100,p.L2)/100).toFixed(1));
+  $('#lt1').textContent=p.L1.toFixed(1)+' %'; $('#lt2').textContent=p.L2.toFixed(1)+' %';
+  tog('sw-t1l','on',p.L1>=20); tog('sw-t1h','on',p.L1>=80); tog('sw-t2l','on',p.L2>=20); tog('sw-t2h','on',p.L2>=80);
+  tog('p1','run',Q.PUMP1); tog('p2','run',Q.PUMP2&&p.L1>1); tog('fl-p1a','on',running&&Q.PUMP1); tog('fl-p1b','on',running&&Q.PUMP1);
+  tog('fl-p2a','on',running&&p.f2); tog('fl-p2b','on',running&&p.f2); tog('fl-hv1','on',running&&p.fh1); tog('fl-hv2','on',running&&p.fh2);
+  tog('hv1','open',p.hv1); tog('hv2','open',p.hv2); tog('beacon','on',Q.ALARM); tog('runlamp','on',Q.RUN_LAMP);
+  $('#warn1').setAttribute('visibility',p.over1?'visible':'hidden'); $('#warn2').setAttribute('visibility',p.over2?'visible':'hidden'); $('#warn3').setAttribute('visibility',p.dry?'visible':'hidden');
+  // panel
+  tog('b-auto','on',p.auto); $('#autoLbl').textContent=p.auto?'AUTO':'MAN'; tog('b-estop','pressed',p.estop);
+  const hb=(id,on,txt)=>{ const b=$(id); b.classList.toggle('on',!!on); const t=txt+(on?'open':'closed'); if(b.textContent!==t) b.textContent=t; };
+  hb('#b-hv1',p.hv1,'HV-1 irrigation: '); hb('#b-hv2',p.hv2,'HV-2 town: ');
+  // io image (show the PLC's view: last scanned input image when online, else live field state)
+  const I=rt.scan?rt.I:(()=>{const x={I:{},AI:{}};readInputs(p,x);return x.I})();
+  INPUTS.forEach(i=>tog('led-'+i.tag,'on',I[i.tag])); OUTPUTS.forEach(o=>tog('led-'+o.tag,'on',Q[o.tag]));
+  MEMS.forEach(m=>tog('led-'+m.replace('.','_'),'on',rt.M[m]));
+  TIMERS.forEach(t=>{ const s=rt.T[t], e=document.getElementById('tc-'+t); if(!e) return; e.classList.toggle('dn',!!s.dn); e.querySelector('i').style.width=(s.pre?Math.min(100,s.acc/s.pre*100):0)+'%'; e.querySelector('.v').textContent=`${s.acc.toFixed(1)}/${s.pre.toFixed(1)} s`; });
+  COUNTERS.forEach(c=>{ const s=rt.C[c], e=document.getElementById('tc-'+c); if(!e) return; e.classList.toggle('dn',!!s.dn); e.querySelector('i').style.width=(s.pre?Math.min(100,s.acc/s.pre*100):0)+'%'; e.querySelector('.v').textContent=`${s.acc}/${s.pre}`; });
+  $('#scanInfo').textContent=`scan ${rt.scan} · 50 ms${speed>1?' · '+speed+'×':''}`;
+}
+
+/* ================= MAIN LOOP ================= */
+function frame(){
+  const ts=performance.now();
+  const dtReal=Math.min(.25,(ts-(lastTs||ts))/1000); lastTs=ts;
+  if(running){
+    acc+=dtReal*speed; let n=0;
+    while(acc>=DT&&n<60){ oneScan(); acc-=DT; n++; }
+    if(ts-lastLadder>90){ updatePower(); lastLadder=ts; }
+  }
+  renderLive();
+}
+
+renderTasks(); renderTaskCard(); renderPalette(); renderIO(); edited(); updateRunBtn();
+setInterval(frame,30);
+
+// self-check: every task's solution must pass its own test (logs only)
+try{ TASKS.forEach(t=>{ if(t.test&&SOL[t.id]){ const r=runTest(t,{rungs:clone(SOL[t.id])}); if(!r.pass) console.warn('Solution fails test',t.id,r.log); } });
+     const tr=runTest(TASK_BY.t9,{rungs:clone(TROJAN)}); if(tr.pass) console.warn('Trojan passes t9 test'); }catch(e){ console.error(e); }
+})();
+</script>

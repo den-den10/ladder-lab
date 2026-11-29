@@ -1,0 +1,386 @@
+<title>Ladder Lab Instructor Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: single reading column, utilitarian teaching reference. Grey-blue OT palette, green/red only for pass/attack. */
+:root{
+  --bg:#eceeee; --paper:#f7f8f8; --sunk:#dfe3e3; --ink:#1a2125; --muted:#5b666b; --line:#c3cacd;
+  --accent:#0c5f78; --accent-soft:rgba(12,95,120,.1); --good:#16984a; --good-soft:rgba(22,152,74,.12);
+  --attack:#c23a34; --attack-soft:rgba(194,58,52,.1); --warn:#b7790a;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#13181b; --paper:#1c2327; --sunk:#262e33; --ink:#e3e8ea; --muted:#95a1a7; --line:#374349;
+  --accent:#62b9d6; --accent-soft:rgba(98,185,214,.14); --good:#3fd27b; --good-soft:rgba(63,210,123,.14);
+  --attack:#ff6159; --attack-soft:rgba(255,97,89,.14); --warn:#e7b24a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#13181b; --paper:#1c2327; --sunk:#262e33; --ink:#e3e8ea; --muted:#95a1a7; --line:#374349;
+  --accent:#62b9d6; --accent-soft:rgba(98,185,214,.14); --good:#3fd27b; --good-soft:rgba(63,210,123,.14);
+  --attack:#ff6159; --attack-soft:rgba(255,97,89,.14); --warn:#e7b24a; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+.wrap{max-width:860px;margin:0 auto}
+h1,h2,h3,h4{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:.01em;line-height:1.1}
+.mono{font-family:var(--f-mono)}
+a{color:var(--accent)}
+
+/* header */
+header.hero{margin-top:calc(-1 * env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.4rem);padding-bottom:1.8rem;background:var(--paper);border-bottom:3px solid var(--accent)}
+.hero .wrap{display:flex;flex-direction:column;gap:6px}
+.kicker{font-family:var(--f-mono);font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.hero h1{font-size:2.5rem;font-weight:700}
+.hero p{margin:4px 0 0;color:var(--muted);max-width:62ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tag{font-family:var(--f-mono);font-size:.72rem;border:1px solid var(--line);border-radius:4px;padding:3px 8px;background:var(--bg)}
+
+main.wrap{margin-top:30px;display:flex;flex-direction:column;gap:30px}
+section{scroll-margin-top:16px}
+.sec-h{font-size:1.5rem;font-weight:700;padding-bottom:6px;border-bottom:1px solid var(--line);margin-bottom:14px;display:flex;align-items:baseline;gap:10px}
+.sec-h .num{font-family:var(--f-mono);font-size:.9rem;color:var(--accent)}
+p{margin:0 0 10px}
+.lead{max-width:68ch}
+
+/* TOC */
+nav.toc{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 18px}
+nav.toc h2{font-size:1rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}
+nav.toc ol{margin:0;padding-left:20px;columns:2;column-gap:28px}
+@media (max-width:560px){nav.toc ol{columns:1}}
+nav.toc li{margin:3px 0}
+
+/* callouts */
+.note,.offline{border-left:3px solid var(--accent);background:var(--accent-soft);padding:10px 14px;border-radius:0 6px 6px 0;margin:0 0 12px}
+.offline{border-color:var(--good);background:var(--good-soft)}
+.note b,.offline b{font-family:var(--f-display);letter-spacing:.03em}
+
+/* timing table */
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+td.t{white-space:nowrap;font-family:var(--f-mono);font-size:.82rem;color:var(--accent)}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+tbody tr:last-child td{border-bottom:0}
+
+/* symbol primer */
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.leg{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--paper)}
+.leg code{font-family:var(--f-mono);font-size:.95rem;color:var(--accent);white-space:nowrap}
+.leg span{font-size:.84rem;color:var(--muted)}
+
+/* task / drill cards */
+.card{border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden}
+.card+.card{margin-top:12px}
+.card-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;padding:12px 16px;background:var(--sunk);border-bottom:1px solid var(--line)}
+.card-h .id{font-family:var(--f-mono);font-weight:600;font-size:.8rem;color:var(--accent);border:1px solid var(--line);border-radius:4px;padding:1px 7px;background:var(--bg)}
+.card-h h3{font-size:1.2rem;font-weight:700}
+.card-h .topic{font-family:var(--f-mono);font-size:.74rem;color:var(--muted);margin-left:auto}
+.card-b{padding:14px 16px;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:120px 1fr;gap:4px 14px}
+@media (max-width:540px){.row{grid-template-columns:1fr}}
+.row .k{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding-top:2px}
+.row .v{font-size:.95rem}
+.row .v ul{margin:0;padding-left:18px}
+.row .v li{margin:2px 0}
+.sol{font-family:var(--f-mono);font-size:.82rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;white-space:pre-wrap;line-height:1.7;overflow-x:auto}
+.attack-card .card-h{background:var(--attack-soft)}
+.attack-card .card-h .id{color:var(--attack);border-color:var(--attack)}
+.pill{font-family:var(--f-mono);font-size:.68rem;padding:1px 6px;border-radius:3px;white-space:nowrap}
+.pill.atk{background:var(--attack-soft);color:var(--attack)}
+.pill.def{background:var(--good-soft);color:var(--good)}
+details.soln{border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+details.soln summary{cursor:pointer;padding:7px 12px;font-family:var(--f-display);font-weight:600;letter-spacing:.03em;font-size:.95rem}
+details.soln[open] summary{border-bottom:1px solid var(--line)}
+details.soln .in{padding:10px 12px}
+
+.disc{margin:0;padding-left:20px}
+.disc li{margin:5px 0}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.kv .b{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--paper)}
+.kv .b b{font-family:var(--f-display);font-size:1rem;letter-spacing:.02em;display:block;margin-bottom:3px}
+.kv .b span{font-size:.86rem;color:var(--muted)}
+footer{margin-top:10px;color:var(--muted);font-size:.82rem;border-top:1px solid var(--line);padding-top:14px}
+
+@media print{
+  :root{--bg:#fff;--paper:#fff;--sunk:#f0f0f0;--ink:#000;--muted:#333;--line:#999;--accent:#064a5e;--accent-soft:#eef}
+  body{font-size:11.5pt;padding:0}
+  .wrap{max-width:none}
+  header.hero{border-bottom:2px solid #000}
+  nav.toc,.offline{display:none}
+  .card,.kv .b,.tbl-wrap,details.soln{break-inside:avoid}
+  details.soln{border:0}
+  details.soln > *{display:block !important}
+  details.soln .in{padding:0}
+  details.soln summary{display:none !important}
+  section{break-inside:avoid-page}
+  a{color:#000;text-decoration:none}
+}
+</style>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="kicker">Session 2 · Hardware &amp; Logic · Instructor Guide</span>
+    <h1>Ladder Lab</h1>
+    <p>Teaching notes, solutions, and discussion prompts for the interactive ladder-logic trainer: a simulated two-pump water station, nine build tasks, and five defensive red-team drills.</p>
+    <div class="meta">
+      <span class="tag">90 minutes</span>
+      <span class="tag">OpenPLC / PLC Fiddle alternative</span>
+      <span class="tag">Runs offline in any browser</span>
+      <span class="tag mono">ladder-lab.html</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<nav class="toc">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#run">Running the lab</a></li>
+    <li><a href="#flow">Session plan &amp; timing</a></li>
+    <li><a href="#primer">Symbol primer</a></li>
+    <li><a href="#io">Plant &amp; I/O reference</a></li>
+    <li><a href="#tasks">Build tasks 1–9</a></li>
+    <li><a href="#drills">Red-team drills D1–D5</a></li>
+    <li><a href="#controls">OT security control map</a></li>
+    <li><a href="#wrap">Wrap-up discussion</a></li>
+    <li><a href="#assess">Assessment ideas</a></li>
+  </ol>
+</nav>
+
+<section id="run">
+  <h2 class="sec-h"><span class="num">01</span> Running the lab</h2>
+  <div class="offline"><b>Works fully offline.</b> The whole lab is one self-contained HTML file. Give students <span class="mono">ladder-lab.html</span> on a USB stick, the LMS, or a shared drive. They open it by double-clicking, or by dragging it into Chrome, Edge, or Firefox. No install, no server, no internet. The only online extra is the web font; without a connection it falls back to a system font and still reads cleanly.</div>
+  <p class="lead">Each student works at their own pace. Progress and their programs are saved automatically in the browser they used, so they can close the tab and come back. On a shared machine, each browser profile keeps its own progress. The simulator runs a real PLC scan cycle: it reads inputs, solves the rungs top-to-bottom and left-to-right, then writes outputs, 20 times a second. Powered rungs light green so students can trace the current path, exactly as online monitoring does on a real PLC.</p>
+  <div class="note"><b>Controls worth pointing out.</b> <b>▶ Run / ❚❚ Pause</b> and <b>⏭ 1 scan</b> (single-step one cycle — useful for showing scan order); the <b>1× / 2× / 5×</b> speed selector (drill D5 and task T9 are quicker at 5×); the operator panel buttons are momentary (held only while pressed), mirroring real push-buttons; <b>Ctrl+Z</b> undoes edits and also brings a program back after "Show solution" or "Start over".</p></div>
+</section>
+
+<section id="flow">
+  <h2 class="sec-h"><span class="num">02</span> Session plan &amp; timing</h2>
+  <p class="lead">A suggested 90-minute flow. The build tasks establish the skills; the drills turn the same plant into a defender's exercise. If time is short, the natural cut points are after T6 (core logic covered) or after T8 (all instructions covered), leaving the drills for a follow-up session.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Time</th><th>Segment</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td class="t">0:00–0:10</td><td>Recap &amp; demo</td><td>From the slides: sensor → PLC → actuator, the scan cycle, contacts and coils. Demo Task 1 live on the projector.</td></tr>
+      <tr><td class="t">0:10–0:25</td><td>Tasks 1–3</td><td>First coil, the seal-in latch, safety interlocks and fail-safe E-stop. Pause the class after T2 to make sure everyone has a working latch.</td></tr>
+      <tr><td class="t">0:25–0:45</td><td>Tasks 4–6</td><td>Automatic level control (hysteresis), the dry-run permissive, the start-up warning timer. Each task has an optional tutorial for students who want it.</td></tr>
+      <tr><td class="t">0:45–1:00</td><td>Tasks 7–8</td><td>Maintenance counter and analog setpoint control. These are optional stretch tasks for faster students.</td></tr>
+      <tr><td class="t">1:00–1:15</td><td>Task 9 + framing</td><td>The sabotage hunt. Transition from "builder" to "defender": introduce integrity attacks and Stuxnet.</td></tr>
+      <tr><td class="t">1:15–1:30</td><td>Drills D1–D5</td><td>Defensive drills. Do D1 together, then let students work through D2–D5. Close with the wrap-up discussion.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="primer">
+  <h2 class="sec-h"><span class="num">03</span> Symbol primer</h2>
+  <p class="lead">The shorthand used in the solutions below. In the app, students place these from the palette and pick a tag in the bar above the ladder.</p>
+  <div class="legend">
+    <div class="leg"><code>] [</code><span>NO contact — passes when bit = 1</span></div>
+    <div class="leg"><code>]/[</code><span>NC contact — passes when bit = 0</span></div>
+    <div class="leg"><code>(&nbsp;)</code><span>Output coil</span></div>
+    <div class="leg"><code>(S)/(R)</code><span>Set / Reset (latch)</span></div>
+    <div class="leg"><code>[TON]</code><span>On-delay timer, done bit T0…</span></div>
+    <div class="leg"><code>[CTU]</code><span>Count-up counter, done bit C0…</span></div>
+    <div class="leg"><code>[RES]</code><span>Reset a timer/counter to 0</span></div>
+    <div class="leg"><code>[LT1&lt;40]</code><span>Compare on an analog value</span></div>
+  </div>
+  <p style="margin-top:10px">Contacts in <b>series</b> are AND. Rows in <b>parallel</b>, joined by a branch link, are OR. In the solutions, <span class="mono">—</span> is a series wire and <b>OR</b> marks a parallel branch.</p>
+</section>
+
+<section id="io">
+  <h2 class="sec-h"><span class="num">04</span> Plant &amp; I/O reference</h2>
+  <p class="lead">The station: a well feeds <b>supply pump P-101</b> into <b>Tank 1</b>; <b>transfer pump P-102</b> moves Tank 1 → <b>Tank 2</b>, which feeds the town. Hand valves HV-1 and HV-2 drain the tanks so levels actually move.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Address</th><th>Tag</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="t">I0.0 / I0.1</td><td class="mono">START_PB / STOP_PB</td><td>Momentary start / stop push-buttons.</td></tr>
+      <tr><td class="t">I0.2</td><td class="mono">AUTO_SW</td><td>Selector: 1 = AUTO, 0 = MANUAL.</td></tr>
+      <tr><td class="t">I0.3</td><td class="mono">ESTOP_OK</td><td>Fail-safe: 1 when healthy, 0 when E-stop is pressed or a wire is cut. Read it with a NO contact.</td></tr>
+      <tr><td class="t">I0.4 / I0.5</td><td class="mono">T1_LOW / T1_HIGH</td><td>Tank 1 level switches (1 at ≥ 20 % / ≥ 80 %).</td></tr>
+      <tr><td class="t">I0.6 / I0.7</td><td class="mono">T2_LOW / T2_HIGH</td><td>Tank 2 level switches.</td></tr>
+      <tr><td class="t">I1.0</td><td class="mono">RESET_PB</td><td>Reset push-button.</td></tr>
+      <tr><td class="t">LT1 / LT2</td><td class="mono">analog</td><td>Level transmitters, 0–100 %. Used by the Compare instruction.</td></tr>
+      <tr><td class="t">Q0.0 / Q0.1</td><td class="mono">PUMP1 / PUMP2</td><td>P-101 (+8 %/s into Tank 1) / P-102 (6 %/s Tank 1 → Tank 2; damaged if run dry).</td></tr>
+      <tr><td class="t">Q0.2 / Q0.3</td><td class="mono">ALARM / RUN_LAMP</td><td>Beacon + horn / green pilot lamp.</td></tr>
+      <tr><td class="t">M0.0–M0.7</td><td class="mono">memory bits</td><td>Internal bits with no wire to the plant. In the drills, M0.5 trips P-101, M0.4 trips P-102, and M0.7 is the compromised "SYSTEM_OK" flag.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="tasks">
+  <h2 class="sec-h"><span class="num">05</span> Build tasks 1–9</h2>
+  <p class="lead">Each task has a built-in grader ("Check my program"), step hints, and a full solution. The notes below give the teaching point, a solution sketch, and the mistake students most often make. Solutions are collapsed — click to open.</p>
+
+  <div class="card"><div class="card-h"><span class="id">T1</span><h3>Hello, pump</h3><span class="topic">Contacts &amp; coils</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">A contact is the IF, a coil is the THEN. Power flows left to right; the coil turns on when a closed path exists.</span></div>
+      <div class="row"><span class="k">Checks</span><span class="v">Pump off at rest, on while START held, off when released (no latch yet).</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">] START_PB [ —— ( PUMP1 )</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T2</span><h3>Start / Stop</h3><span class="topic">Seal-in latch</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">The pump's own contact in parallel with START holds the rung on after the button releases. This seal-in sits in front of almost every motor in a plant.</span></div>
+      <div class="row"><span class="k">Common mistake</span><span class="v">Rejoining the seal-in branch <em>after</em> the STOP contact, so STOP can never break it. The branch must rejoin before STOP.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">] START_PB [ ──┬── ]/[ STOP_PB ── ( PUMP1 )
+  ] PUMP1 [ ──┘   (branch rejoins before STOP)</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T3</span><h3>Safety interlocks</h3><span class="topic">Fail-safe &amp; interlocks</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">Interlocks go in series after the seal-in rejoins, so they also break the latch. ESTOP_OK is fail-safe (1 = healthy), so it is read with a NO contact — a cut wire then stops the pump.</span></div>
+      <div class="row"><span class="k">Common mistake</span><span class="v">Reading ESTOP_OK with an NC contact (inverts the safety logic); placing an interlock before the branch, so it blocks START but not the held pump.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">] START_PB [ ──┬── ]/[ STOP_PB ── ] ESTOP_OK [ ── ]/[ T1_HIGH ── ( PUMP1 )
+  ] PUMP1 [ ──┘
+] PUMP1 [ ── ( RUN_LAMP )</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T4</span><h3>Auto level control</h3><span class="topic">Hysteresis</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">The gap between the start point (below LOW) and stop point (at HIGH) is hysteresis — it stops the pump chattering on and off every scan. Same seal-in shape as T2, with the switches playing START and STOP.</span></div>
+      <div class="row"><span class="k">Common mistake</span><span class="v">Starting from NC T1_HIGH instead of NC T1_LOW, so the pump restarts as soon as the level dips below HIGH.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">]/[ T1_LOW ──┬── ] AUTO_SW [ ── ]/[ T1_HIGH ── ( PUMP1 )
+ ] PUMP1 [ ──┘</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T5</span><h3>Transfer pump</h3><span class="topic">Permissives</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">A permissive is a condition that must be true before equipment may run. NO T1_LOW is the permissive for P-102 — no source water, no transfer — and it goes on the main row so it also breaks the seal-in. Reinforces that an output (PUMP2) is just a bit you can read.</span></div>
+      <details class="soln"><summary>Solution (new rung added to T4)</summary><div class="in"><div class="sol">]/[ T2_LOW ──┬── ] T1_LOW [ ── ]/[ T2_HIGH ── ( PUMP2 )
+ ] PUMP2 [ ──┘      (T1_LOW = dry-run permissive)</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T6</span><h3>Start-up warning</h3><span class="topic">TON timer + memory</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">A TON needs steady power, but a push-button is momentary — so latch a memory bit first, then let it power the timer. NC T0 means "still counting"; NO T0 means "done".</span></div>
+      <div class="row"><span class="k">Common mistake</span><span class="v">Powering the timer directly from START_PB, so it resets the moment the button releases.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">] START_PB [ ──┬── ]/[ STOP_PB ── ( M0.0 )
+  ] M0.0 [ ──┘
+] M0.0 [ ── [TON T0, 3 s]
+] M0.0 [ ── ]/[ T0 ── ( ALARM )      (horn during the 3 s)
+] M0.0 [ ── ]  T0 [ ── ( PUMP1 )     (pump after the 3 s)</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T7</span><h3>Maintenance counter</h3><span class="topic">CTU &amp; RES</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">A CTU counts rising edges and keeps its value until RES clears it (unlike a timer). Count pump <em>starts</em> (NO PUMP1), not button presses, so a refused start is not counted. NC C0 gating START only lets the 3rd run finish but blocks the 4th.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">] START_PB [ ── ]/[ C0 ──┬── ]/[ STOP_PB ── ( PUMP1 )
+         ] PUMP1 [ ──────┘   (seal-in rejoins after the C0 lockout)
+] PUMP1 [ ── [CTU C0, preset 3]
+]  C0  [ ── ( ALARM )
+] RESET_PB [ ── [RES C0]</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T8</span><h3>Analog setpoints</h3><span class="topic">Compare &amp; alarm latch</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">Compare turns a number into a contact. A timer in front of an alarm filters noise — the classic defence against a spiky or drifting signal. A seal-in on the alarm makes it latch until RESET.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">[LT1&lt;40] ──┬── ] AUTO_SW [ ── ] ESTOP_OK [ ── [LT1≤60] ── ( PUMP1 )
+] PUMP1 [ ─┘
+[LT1&gt;90] ── [TON T1, 2 s]
+]  T1  [ ──┬── ]/[ RESET_PB ── ( ALARM )
+] ALARM [ ─┘   (latch until reset)</div></div></details>
+    </div></div>
+
+  <div class="card"><div class="card-h"><span class="id">T9</span><h3>Sabotage hunt</h3><span class="topic">Integrity attack</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k">Teaching point</span><span class="v">The pre-loaded program hides a logic bomb: after 2 pump starts, counter C3 sets M0.7, which both bypasses the HIGH-level stop and masks the alarm — a two-pronged attack on process and on operator visibility, like Stuxnet. Students audit the loaded logic against the written spec and remove what doesn't belong.</span></div>
+      <div class="row"><span class="k">The fix</span><span class="v">Delete the two "vendor diagnostics" rungs (CTU C3 and the M0.7 coil) and both M0.7 contacts. What remains is a clean auto-fill + alarm-on-HIGH + run-lamp program.</span></div>
+      <div class="row"><span class="k">Facilitation</span><span class="v">Have students run at 5× and watch the Memory and Counter panels — the attack reveals itself on the 3rd fill. Ask: how would you catch this in a real plant? (Code review against spec, checksums, change control from the engineering workstation.)</span></div>
+    </div></div>
+</section>
+
+<section id="drills">
+  <h2 class="sec-h"><span class="num">06</span> Red-team drills D1–D5</h2>
+  <p class="lead">The defensive half. In every drill the <b>simulator is the attacker</b>: the engine spoofs a sensor or a flag on its own. The plant program that trusts it is <b>locked</b> (students cannot edit those rungs), and students add detection and trip logic below the lock. Students never write an attack — they experience its effect and engineer the defence. Each locked program exposes safety hooks: setting <span class="mono">M0.5</span> stops P-101 and <span class="mono">M0.4</span> stops P-102.</p>
+
+  <div class="card attack-card"><div class="card-h"><span class="id">D1</span><h3>Blind spot</h3><span class="topic">Redundant sensing</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k"><span class="pill atk">attack</span></span><span class="v">Tank 1's HIGH switch fails silently — stuck reporting "not full". The locked auto-fill logic never stops, and the tank overflows.</span></div>
+      <div class="row"><span class="k"><span class="pill def">defence</span></span><span class="v">An independent overfill trip from the analog transmitter LT1, which reads the same tank a different way.</span></div>
+      <div class="row"><span class="k">Principle</span><span class="v">One sensor is a single point of failure. Diverse, redundant instrumentation catches silent failures. (Stuxnet fed PLCs fake sensor data so the logic never reacted.)</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">[LT1≥85] ── ( M0.5 )     (trip P-101)
+[LT1≥85] ── ( ALARM )</div></div></details>
+    </div></div>
+
+  <div class="card attack-card"><div class="card-h"><span class="id">D2</span><h3>The lying switch</h3><span class="topic">Cross-checks</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k"><span class="pill atk">attack</span></span><span class="v">Tank 1's LOW switch is stuck ON — "water present" even when empty. The dry-run permissive for P-102 is defeated, and the pump runs dry.</span></div>
+      <div class="row"><span class="k"><span class="pill def">defence</span></span><span class="v">Cross-check the switch against LT1: if the transmitter shows near-empty, trip P-102.</span></div>
+      <div class="row"><span class="k">Principle</span><span class="v">Switches fail both ways — stuck-off hides a real condition, stuck-on invents a false one. Validate discrete inputs against an independent analog reading.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">[LT1≤5] ── ( M0.4 )     (trip P-102)
+[LT1≤5] ── ( ALARM )</div></div></details>
+    </div></div>
+
+  <div class="card attack-card"><div class="card-h"><span class="id">D3</span><h3>Forged readings</h3><span class="topic">Instrument separation</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k"><span class="pill atk">attack</span></span><span class="v">LT1 is frozen at a normal-looking 30 % while Tank 1 actually overflows. The locked band-control loop reads LT1, so it is blind.</span></div>
+      <div class="row"><span class="k"><span class="pill def">defence</span></span><span class="v">Trip from the HIGH switch — a separate instrument the attacker did not touch.</span></div>
+      <div class="row"><span class="k">Principle</span><span class="v">A safety trip must not share an instrument with the loop it protects. If both read the same sensor, one compromise blinds both. <b>Teaching moment:</b> the grader rejects a trip built on the spoofed LT1 — students must reach for the independent switch.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">] T1_HIGH [ ── ( M0.5 )
+] T1_HIGH [ ── ( ALARM )</div></div></details>
+    </div></div>
+
+  <div class="card attack-card"><div class="card-h"><span class="id">D4</span><h3>The faked panel</h3><span class="topic">Trustworthy alarms</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k"><span class="pill atk">attack</span></span><span class="v">The "normal" lamp is driven by a SYSTEM_OK flag (M0.7) that an intruder jammed to 1. The panel always shows normal, hiding every real condition.</span></div>
+      <div class="row"><span class="k"><span class="pill def">defence</span></span><span class="v">Build the alarm straight from the field sensor, depending on no software flag.</span></div>
+      <div class="row"><span class="k">Principle</span><span class="v">Never let a safety alarm depend on a software "health OK" flag. The TRITON / TRISIS attack (2017) targeted the very safety system meant to be the last line of defence. Note students cannot "un-jam" M0.7 from here — just as in the field you cannot trust a compromised indicator; you add independent annunciation.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">] T1_HIGH [ ── ( ALARM )</div></div></details>
+    </div></div>
+
+  <div class="card attack-card"><div class="card-h"><span class="id">D5</span><h3>Final drill</h3><span class="topic">Defence in depth</span></div>
+    <div class="card-b">
+      <div class="row"><span class="k"><span class="pill atk">attack</span></span><span class="v">Both HIGH switches fail at once — the plausible result of one compromised remote I/O module. Both tanks overfill.</span></div>
+      <div class="row"><span class="k"><span class="pill def">defence</span></span><span class="v">Fall back entirely to the transmitters: trip each pump from its own analog reading, and annunciate.</span></div>
+      <div class="row"><span class="k">Principle</span><span class="v">Real incidents rarely break just one thing. A single compromised I/O card can take out a whole bank of signals; diverse, independent trips keep the plant safe when a subsystem is owned.</span></div>
+      <details class="soln"><summary>Solution</summary><div class="in"><div class="sol">[LT1≥85] ── ( M0.5 )
+[LT2≥85] ── ( M0.4 )
+[LT1≥85] ──┬── ( ALARM )
+[LT2≥85] ──┘</div></div></details>
+    </div></div>
+</section>
+
+<section id="controls">
+  <h2 class="sec-h"><span class="num">07</span> OT security control map</h2>
+  <p class="lead">How each drill maps to a recognised defensive control. Useful for connecting the hands-on work to the frameworks students will meet later (IEC 62443, IEC 61511 for safety systems, NIST SP 800-82).</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Drill</th><th>Attack class</th><th>Control it teaches</th><th>Real-world echo</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">D1</td><td>Silent sensor failure / spoofed input</td><td>Redundant, diverse instrumentation; sensor validation</td><td>Stuxnet (2010)</td></tr>
+      <tr><td class="mono">D2</td><td>Stuck discrete input</td><td>Input plausibility checks across independent instruments</td><td>Sensor-integrity attacks</td></tr>
+      <tr><td class="mono">D3</td><td>Forged analog value</td><td>Independence of safety and control instruments</td><td>Stuxnet; false data injection</td></tr>
+      <tr><td class="mono">D4</td><td>Tampered indicator / masked alarm</td><td>Safety annunciation independent of soft flags &amp; HMI</td><td>TRITON / TRISIS (2017)</td></tr>
+      <tr><td class="mono">D5</td><td>Compromised I/O subsystem</td><td>Defence in depth; no single point of failure</td><td>Remote-I/O &amp; supply-chain risk</td></tr>
+      <tr><td class="mono">T9</td><td>Logic bomb in PLC program</td><td>Code review vs. spec; change control; integrity monitoring</td><td>Stuxnet PLC payload</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="wrap">
+  <h2 class="sec-h"><span class="num">08</span> Wrap-up discussion</h2>
+  <p class="lead">Prompts to close the session. The first three come straight from the Exercise 2 cyber reflection; the rest build on the drills.</p>
+  <ul class="disc">
+    <li><b>The safety bypass.</b> If an attacker forces a sensor to a fixed "safe" value, what breaks — and why doesn't the operator notice?</li>
+    <li><b>The stuck button.</b> If malware forces the STOP logic to read as never-pressed, can the operator ever stop the machine? What physical danger follows?</li>
+    <li><b>Trusting the screen.</b> After D4, when should an operator stop believing the HMI? What independent evidence is left on the plant floor?</li>
+    <li><b>Redundancy vs. diversity.</b> Two identical sensors or two different kinds? Which protects against D1, and which against a spoofing attack?</li>
+    <li><b>Where safety lives.</b> Why do standards push the last-line safety functions onto a separate, simpler system rather than the main PLC?</li>
+    <li><b>Detect vs. prevent.</b> In D4 you could not stop the forced indicator, only add a true alarm. When is detection the only realistic defence, and what then matters most?</li>
+  </ul>
+</section>
+
+<section id="assess">
+  <h2 class="sec-h"><span class="num">09</span> Assessment ideas</h2>
+  <div class="kv">
+    <div class="b"><b>Completion</b><span>Tasks mark a ✓ in the tab bar when passed. A quick walk of the room shows who has reached T6 (core) and T9 (sabotage hunt).</span></div>
+    <div class="b"><b>Explain-back</b><span>Ask a student to trace the green power path in their T3 solution and name which contact would fail first if the E-stop wire were cut.</span></div>
+    <div class="b"><b>Design a drill</b><span>As homework: describe (in words, not code) a new attack on this plant and the independent check that would catch it. Reviews the whole control map.</span></div>
+    <div class="b"><b>Spec audit</b><span>Give the T9 spec and a printed ladder; have students circle the rungs that don't belong, on paper.</span></div>
+  </div>
+  <footer>Ladder Lab · Session 2 instructor guide. Pairs with <span class="mono">ladder-lab.html</span>. Both files run offline in any modern browser; print this page from your browser (Ctrl/Cmd+P) for a handout — solutions expand before printing.</footer>
+</section>
+
+</main>
